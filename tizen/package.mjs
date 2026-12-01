@@ -14,7 +14,7 @@ for (const f of ['index.html', 'app.js', 'theme.css']) cpSync('../web/dist-tizen
 cpSync('config.xml', join(app, 'config.xml')); cpSync('icon.png', join(app, 'icon.png'))
 
 const wgt = join(out, `Vistaar-Tizen-${version}-unsigned.wgt`)
-execFileSync('python', ['-c', `
+execFileSync('python3', ['-c', `
 import os, sys, zipfile
 src, dst = sys.argv[1], sys.argv[2]
 with zipfile.ZipFile(dst, 'w', zipfile.ZIP_DEFLATED) as z:

@@ -58,13 +58,89 @@ export class Engine {
     const chId = ch.id
     class KeyLoader extends Base {
       load(context: any, config: any, callbacks: any) {
-        if (!Platform.hasService || String(context.url).indexOf('.pkey') < 0) return super.load(context, config, callbacks)
+        if (String(context.url).indexOf('.pkey') < 0) {
+          return super.load(context, config, callbacks)
+        }
+
         const t0 = performance.now()
-        Platform.luna('fetchBytes', { url: context.url, headers: Api.authHeaders(chId, 0) }).then((res) => {
-          if (!res.returnValue || res.status !== 200 || !res.base64) throw new Error('key HTTP ' + (res.status || res.errorText))
-          const data = b64ToBuf(res.base64); const t1 = performance.now()
-          callbacks.onSuccess({ url: context.url, data }, { aborted: false, loaded: data.byteLength, retry: 0, total: data.byteLength, chunkCount: 1, bwEstimate: 0, loading: { start: t0, first: t1, end: t1 }, parsing: { start: t1, end: t1 }, buffering: { start: 0, first: 0, end: 0 } }, context, null)
-        }).catch((e) => callbacks.onError({ code: 0, text: String(e && e.message) }, context, null, {}))
+
+        // Samsung Tizen: direct fetch with the full Jio headers.
+        // This is the request path verified by the standalone diagnostic.
+        if (Platform.isTizen) {
+          fetch(context.url, {
+            headers: Api.authHeaders(chId, 0),
+            cache: 'no-store',
+          }).then(async (res) => {
+            if (!res.ok) throw new Error('key HTTP ' + res.status)
+
+            const data = await res.arrayBuffer()
+            if (!data.byteLength) throw new Error('key response was empty')
+
+            const t1 = performance.now()
+            callbacks.onSuccess(
+              { url: context.url, data },
+              {
+                aborted: false,
+                loaded: data.byteLength,
+                retry: 0,
+                total: data.byteLength,
+                chunkCount: 1,
+                bwEstimate: 0,
+                loading: { start: t0, first: t1, end: t1 },
+                parsing: { start: t1, end: t1 },
+                buffering: { start: 0, first: 0, end: 0 },
+              },
+              context,
+              null,
+            )
+          }).catch((e) => {
+            callbacks.onError(
+              { code: 0, text: String(e && e.message) },
+              context,
+              null,
+              {},
+            )
+          })
+          return
+        }
+
+        // LG webOS: retain the existing helper-service implementation.
+        if (!Platform.hasService) return super.load(context, config, callbacks)
+
+        Platform.luna('fetchBytes', {
+          url: context.url,
+          headers: Api.authHeaders(chId, 0),
+        }).then((res) => {
+          if (!res.returnValue || res.status !== 200 || !res.base64) {
+            throw new Error('key HTTP ' + (res.status || res.errorText))
+          }
+
+          const data = b64ToBuf(res.base64)
+          const t1 = performance.now()
+          callbacks.onSuccess(
+            { url: context.url, data },
+            {
+              aborted: false,
+              loaded: data.byteLength,
+              retry: 0,
+              total: data.byteLength,
+              chunkCount: 1,
+              bwEstimate: 0,
+              loading: { start: t0, first: t1, end: t1 },
+              parsing: { start: t1, end: t1 },
+              buffering: { start: 0, first: 0, end: 0 },
+            },
+            context,
+            null,
+          )
+        }).catch((e) => {
+          callbacks.onError(
+            { code: 0, text: String(e && e.message) },
+            context,
+            null,
+            {},
+          )
+        })
       }
     }
     const hls = new Hls({
