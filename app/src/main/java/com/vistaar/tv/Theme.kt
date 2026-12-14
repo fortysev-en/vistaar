@@ -421,7 +421,6 @@ internal fun startTab(): Pair<String, Class<out Activity>> = navTabs().firstOrNu
 /** Logo, pill navigation, and on the right: scan status, clock, refresh and settings. Identical on every main screen. */
 class Header(private val a: Activity, private val current: Class<*>) {
     val view = FrameLayout(a)
-    private val status = a.txt("", 18, N.MUTED, mono = true)
     private val refresh: View
     val firstFocus: View
 
@@ -474,7 +473,6 @@ class Header(private val a: Activity, private val current: Class<*>) {
         }
         view.addView(LinearLayout(a).apply {
             gravity = Gravity.CENTER_VERTICAL or Gravity.END; noClip()
-            addView(status, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = a.px(20) })
             addView(clock, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = a.px(20) })
             addView(refresh, LinearLayout.LayoutParams(a.px(52), a.px(52)).apply { marginEnd = a.px(12) })
             addView(circle(R.drawable.ic_settings, "Settings") { a.goTo(SettingsActivity::class.java) }, LinearLayout.LayoutParams(a.px(52), a.px(52)))
@@ -486,8 +484,6 @@ class Header(private val a: Activity, private val current: Class<*>) {
     fun update() {
         if (!Api.sessionExpired) expiryShown = false
         else if (!expiryShown) view.post { if (!a.isFinishing && Api.sessionExpired && !expiryShown) a.askSignIn() }
-        status.text = if (Catalog.scanning) "Checking ${Catalog.scanned}/${Catalog.all.size}" else ""
-        status.visibility = if (Catalog.scanning) View.VISIBLE else View.GONE
         refresh.animate().cancel()
         if (Catalog.scanning) refresh.animate().rotationBy(360f).setDuration(900).withEndAction { if (Catalog.scanning) update() }.start()
         else refresh.rotation = 0f

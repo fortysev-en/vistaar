@@ -13,6 +13,7 @@ class PlaylistActivity : Activity(), RemoteText {
     override fun onRemoteText(s: String) { url = s.trim().take(300); update() }
     private lateinit var urlText: TextView
     private lateinit var status: TextView
+    private lateinit var removeBtn: View
     private var url = ""
     private var busy = false
     private var caps = false
@@ -52,6 +53,14 @@ class PlaylistActivity : Activity(), RemoteText {
             gravity = Gravity.CENTER; focusSkin(px(16), N.TEXT, 1.03f)
             addView(txt("Use this link", 24, N.INK, 600)); setOnClickListener { apply(url.trim()) }
         }
+        val remove = LinearLayout(this).apply {
+            gravity = Gravity.CENTER; focusSkin(px(16), N.SURFACE, 1.03f)
+            addView(txt("Remove saved playlist", 24, N.TEXT, 600, tag = "p"))
+            setOnClickListener {
+                if (busy) return@setOnClickListener
+                Custom.clear(); url = ""; update(); say("Removed. My Playlist is empty now.", false)
+            }
+        }
         setContentView(FrameLayout(this).apply {
             setBackgroundColor(N.BG); noClip()
             addView(LinearLayout(context).apply {
@@ -66,7 +75,12 @@ class PlaylistActivity : Activity(), RemoteText {
                 addView(txt("Your own M3U link. It shows under the My Playlist tab.", 22, N.MUTED), LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(8); bottomMargin = px(20) })
                 addView(box, LinearLayout.LayoutParams(-1, px(104)))
                 addView(keyboard, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(6) })
-                addView(use, LinearLayout.LayoutParams(-1, px(72)).apply { topMargin = px(20) })
+                addView(LinearLayout(context).apply {
+                    noClip()
+                    addView(use, LinearLayout.LayoutParams(0, -1, 1f))
+                    addView(remove, LinearLayout.LayoutParams(0, -1, 1f).apply { marginStart = px(16) })
+                    removeBtn = remove
+                }, LinearLayout.LayoutParams(-1, px(72)).apply { topMargin = px(20) })
                 addView(status, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(14) })
             }, FrameLayout.LayoutParams(px(1000), -1).apply { setMargins(px(96), px(150), 0, 0) })
         })
@@ -78,6 +92,7 @@ class PlaylistActivity : Activity(), RemoteText {
     private fun update() {
         urlText.text = url.ifEmpty { "https://" } + if (caps) "   ⇧" else ""
         urlText.setTextColor(if (url.isEmpty()) N.DIM else N.TEXT)
+        removeBtn.visibility = if (Store.customPlaylistUrl.isNotEmpty()) View.VISIBLE else View.GONE
     }
 
     private fun apply(link: String) {

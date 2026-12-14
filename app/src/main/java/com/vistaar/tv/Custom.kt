@@ -45,6 +45,12 @@ object Custom {
 
     private fun cacheName(url: String = Store.customPlaylistUrl) = "custom-" + Integer.toHexString(url.hashCode()) + ".m3u"
 
+    /** Removes the saved playlist entirely (the "My Playlist" tab goes back to its empty state). */
+    fun clear() {
+        File(dir, cacheName()).delete()
+        Store.customPlaylistUrl = ""; channels = emptyList(); cats = emptyList(); error = null
+    }
+
     fun load(force: Boolean, done: () -> Unit) {
         val url = Store.customPlaylistUrl
         if (url.isEmpty()) { channels = emptyList(); cats = emptyList(); error = null; done(); return }
