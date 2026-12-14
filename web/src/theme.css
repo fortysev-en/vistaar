@@ -192,59 +192,5 @@ html,body{margin:0;width:1920px;height:1080px;overflow:hidden;background:var(--b
 .rbox{position:absolute;left:460px;top:130px;width:1000px}.rbox h1{font-size:48px;font-weight:600;margin:0}.rorig{font-size:22px;color:var(--muted);margin:8px 0 24px}.rfield{height:96px;line-height:92px;padding:0 28px;border-radius:20px;background:var(--surface);border:2px solid rgba(90,169,255,.6);font-size:34px;font-weight:600;white-space:nowrap;overflow:hidden;margin-bottom:16px}.rbtns{display:flex;margin-top:12px}.rbtns .bigbtn{flex:1;margin:0 0 0 16px}.rbtns .bigbtn:first-child{margin-left:0}
 .srow .tick{margin-left:14px;color:var(--accent);display:flex}.srow .tick.off{visibility:hidden}.srow.focus .tick{color:var(--accent-dk)}
 
-/* Desktop (Windows/Electron): real scrolling and a mouse cursor instead of the TV's fixed, remote-driven 1920x1080
-   canvas. Gated on body.desktop (set by main.ts only when Platform.isWindows) so Tizen/webOS/Android TV are untouched. */
 .list,.cats{overflow-y:auto}
 ::-webkit-scrollbar{width:0;height:0} /* TV screens: no visible scrollbar track, native scroll still works */
-html:has(body.desktop){width:100%;height:auto;overflow:visible}
-body.desktop{width:100%;height:auto;overflow-y:auto;overflow-x:hidden;cursor:default;user-select:none}
-body.desktop *{cursor:inherit;user-select:inherit}
-body.desktop input,body.desktop textarea{user-select:text;cursor:text}
-body.desktop [data-f],body.desktop .btn,body.desktop .card,body.desktop .row,body.desktop .tab,body.desktop .cat,
-body.desktop .pill,body.desktop .circle,body.desktop .chip,body.desktop .key,body.desktop .popt,body.desktop .fcard{cursor:pointer}
-/* .tab/.cat's usual focus style grows them by a scale transform, which on a narrow sidebar (Settings' tab strip
-   and category list) pokes past the panel's own edge -- an inset highlight has the same effect with no growth. */
-body.desktop .tab.focus,body.desktop .cat.focus,body.desktop .sitem.focus{transform:none;box-shadow:inset 0 0 0 2px var(--accent)}
-body.desktop ::-webkit-scrollbar{width:8px;height:8px}
-body.desktop ::-webkit-scrollbar-track{background:transparent}
-body.desktop ::-webkit-scrollbar-thumb{background:rgba(255,255,255,.16);border-radius:4px}
-body.desktop ::-webkit-scrollbar-thumb:hover{background:rgba(255,255,255,.3)}
-/* #app's own CSS width stays the real 1920 TV canvas's -- zoom (main.ts) scales it to fill the window's full
-   width exactly. #app here is widened to a wider virtual canvas instead, so that same zoom (now against the wider
-   number) still fills the window, but renders .screen -- unwidened, still 1920, so still full TV size -- at a
-   visibly smaller fraction of it; .screen is centered in the extra width rather than left-stuck with a bare gap
-   on the right. */
-body.desktop #app{height:auto;overflow:visible;width:2560px}
-/* #app has height:auto for desktop, so it collapses to 0 (no in-flow content) while only an absolutely-positioned
-   .splash is in it -- fixed instead of absolute sizes it to the viewport regardless of the (collapsed) parent. */
-body.desktop .splash{position:fixed}
-body.desktop .screen{position:relative;height:auto;min-height:1080px;overflow:visible;margin:0 auto}
-body.desktop .hscroll{position:relative;width:1920px;height:auto;overflow:visible}
-body.desktop .strip{overflow-x:auto;overflow-y:hidden;padding-bottom:16px}
-/* Home's hero + rows are absolutely positioned for the TV's fixed canvas, which collapses to 0 height in normal
-   flow -- put them back in flow so .hscroll (and so #app, and so the page) actually grows to the real content height. */
-body.desktop .hcol{position:relative;left:0;top:0;padding-top:218px}
-body.desktop .hero{position:relative;left:0;top:0;margin:0 0 0 96px}
-.deskback{position:absolute;left:36px;top:36px;background:rgba(7,8,10,.55);backdrop-filter:blur(6px);z-index:5}
-/* Appended directly to <body>, outside the zoomed #app, so it renders at a real, native (unscaled) size. */
-.deskback-global{position:fixed;left:24px;top:20px;z-index:1000;height:44px;font-size:16px;padding:0 18px}
-.deskback-global .ic{width:18px;height:18px;margin-right:8px}
-body.desktop .hud .close{display:none} /* .deskback replaces it with an always-visible button, not gated on the HUD's own fade/hide */
-
-/* Desktop sidebar (app.ts): a persistent left nav, appended to <body> outside the zoomed #app -- like
-   .deskback-global, it renders at a real, native (unscaled) size regardless of window width. The sidebar
-   replaces the in-screen header's own tabs/brand on desktop; .screen shifts right by --sidebar-pad (set in
-   main.ts, in the canvas's own pre-zoom units) on every screen that shows it, to clear it. */
-body.desktop .header .nav,body.desktop .header .brand{display:none}
-.sidebar{display:none;position:fixed;left:0;top:0;bottom:0;width:260px;z-index:900;background:var(--surface2);flex-direction:column;padding:20px 0;overflow-y:auto}
-body.sidebar-on .sidebar{display:flex}
-body.sidebar-on.desktop .screen{left:var(--sidebar-pad,0px)}
-.sb-brand{display:flex;align-items:center;gap:12px;padding:0 20px 20px;font-size:20px;font-weight:600;flex:none}
-.sb-nav{display:flex;flex-direction:column;padding:0 12px;gap:2px;flex:none}
-.sb-item,.sb-pin,.sb-settings{display:flex;align-items:center;gap:14px;height:44px;padding:0 12px;border-radius:10px;font-size:15px;font-weight:500;color:var(--muted)}
-.sb-item.on,.sb-item.focus,.sb-pin.focus,.sb-settings.focus{background:var(--sel);color:var(--text)}
-.sb-label{margin:20px 20px 8px;font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--dim);flex:none}
-.sb-pins{display:flex;flex-direction:column;padding:0 12px;gap:2px;overflow-y:auto;min-height:0}
-.sb-pin{font-size:14px;color:var(--text2)}
-.sb-pin-name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.sb-settings{margin:12px 8px 0;flex:none}

@@ -1,7 +1,6 @@
 import { Catalog } from '../catalog'
 import { clear, h, icon } from '../dom'
 import { focused, focusFirst, setFocus } from '../nav/focus'
-import { Platform } from '../platform'
 import { Engine, resolve, resolveCatchup, type Resolved } from '../playback'
 import { Store } from '../store'
 import type { Channel, Program } from '../types'
@@ -75,14 +74,7 @@ export function playerScreen(p: Params): Screen {
     h('div', { class: 'bs' }, retryB, h('div', { class: 'btn', f: true, onclick: () => leave() }, 'Back to channels')))
   const loading = h('div', { style: { position: 'absolute', right: '96px', top: '70px', fontSize: '22px', color: 'var(--text2)' } })
 
-  // Always-visible back affordance for a mouse user: the HUD's own "Back to channels" button only shows while the
-  // HUD is revealed (mousemove/click, or a remote key), so without this a desktop viewer who lets the mouse sit
-  // still for 7s has no visible way out of a playing channel.
-  const deskBack = Platform.isWindows
-    ? h('div', { class: 'btn small close deskback', f: true, onclick: () => leave() }, icon('left', 22), 'Back to channels')
-    : null
-
-  const el = h('div', { class: 'screen player' }, video, hud, loading, panel, errCard, ...(deskBack ? [deskBack] : []))
+  const el = h('div', { class: 'screen player' }, video, hud, loading, panel, errCard)
 
   engine.onFirstFrame = () => { loading.textContent = ''; Catalog.clearBad(channels[index].id); retries = 0 }
   engine.onTracks = () => labels()
@@ -231,9 +223,6 @@ export function playerScreen(p: Params): Screen {
     el,
     mount() {
       video.style.objectFit = ASPECTS[aspect][0]
-      // The HUD (with the "Back to channels" button) only shows on a remote key press; a mouse has no such thing,
-      // so without this a desktop viewer has no way back out of a playing channel at all.
-      if (Platform.isWindows) { el.addEventListener('mousemove', () => reveal(false)); el.addEventListener('click', () => { if (!hudOn()) showInfo(true) }) }
     },
     unmount() { gen++; engine.stop(); clearTimeout(hideTimer); clearInterval(tickTimer) },
     onBack() {
