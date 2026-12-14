@@ -6,10 +6,9 @@ import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.LinearLayout
-import android.widget.ScrollView
 import android.widget.TextView
 
-/** Custom Playlist M3U: the viewer's own link, picked from an iptv-org country list or typed with the on-screen keyboard. The old list is kept if the new one fails. */
+/** Custom Playlist M3U: the viewer's own link, typed with the on-screen keyboard. The old link is kept if the new one fails. */
 class PlaylistActivity : Activity(), RemoteText {
     override fun onRemoteText(s: String) { url = s.trim().take(300); update() }
     private lateinit var urlText: TextView
@@ -17,9 +16,6 @@ class PlaylistActivity : Activity(), RemoteText {
     private var url = ""
     private var busy = false
     private var caps = false
-
-    private val presets = listOf("India" to "in", "United States" to "us", "United Kingdom" to "gb", "Pakistan" to "pk", "Bangladesh" to "bd", "Nepal" to "np",
-        "Sri Lanka" to "lk", "United Arab Emirates" to "ae", "Singapore" to "sg", "Malaysia" to "my", "Canada" to "ca", "Australia" to "au")
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
@@ -56,21 +52,8 @@ class PlaylistActivity : Activity(), RemoteText {
             gravity = Gravity.CENTER; focusSkin(px(16), N.TEXT, 1.03f)
             addView(txt("Use this link", 24, N.INK, 600)); setOnClickListener { apply(url.trim()) }
         }
-        val presetList = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; noClip(); setPadding(px(8), px(4), px(8), px(40))
-            presets.forEach { (name, code) ->
-                val link = "https://iptv-org.github.io/iptv/countries/$code.m3u"
-                addView(LinearLayout(context).apply {
-                    gravity = Gravity.CENTER_VERTICAL; focusSkin(px(14), N.SURFACE, 1.03f); setPadding(px(22), 0, px(22), 0)
-                    addView(txt(name, 22, N.TEXT, 500, tag = "p"), LinearLayout.LayoutParams(0, -2, 1f))
-                    addView(txt(code.uppercase(), 18, N.MUTED, mono = true, tag = "s"))
-                    setOnClickListener { url = link; update(); apply(link) }
-                }, LinearLayout.LayoutParams(-1, px(68)).apply { bottomMargin = px(8) })
-            }
-        }
         setContentView(FrameLayout(this).apply {
             setBackgroundColor(N.BG); noClip()
-            addView(View(context).apply { setBackgroundColor(N.SURFACE2) }, FrameLayout.LayoutParams(px(640), -1, Gravity.END))
             addView(LinearLayout(context).apply {
                 gravity = Gravity.CENTER_VERTICAL; focusSkin(px(26), N.SURFACE, 1.04f); setPadding(px(16), 0, px(22), 0)
                 addView(icon(R.drawable.ic_left, 20, N.TEXT2, "p"), LinearLayout.LayoutParams(px(20), px(20)))
@@ -86,11 +69,6 @@ class PlaylistActivity : Activity(), RemoteText {
                 addView(use, LinearLayout.LayoutParams(-1, px(72)).apply { topMargin = px(20) })
                 addView(status, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(14) })
             }, FrameLayout.LayoutParams(px(1000), -1).apply { setMargins(px(96), px(150), 0, 0) })
-            addView(LinearLayout(context).apply {
-                orientation = LinearLayout.VERTICAL; noClip()
-                addView(txt("Country playlists", 28, N.TEXT, 600), LinearLayout.LayoutParams(-2, -2).apply { marginStart = px(8); bottomMargin = px(16) })
-                addView(ScrollView(context).apply { isVerticalScrollBarEnabled = false; noClip(); addView(presetList) }, LinearLayout.LayoutParams(-1, 0, 1f))
-            }, FrameLayout.LayoutParams(px(500), -1, Gravity.END).apply { setMargins(0, px(150), px(70), px(54)) })
         })
         update()
     }

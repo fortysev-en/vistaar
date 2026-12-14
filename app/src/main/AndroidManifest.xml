@@ -35,6 +35,7 @@
         <activity android:name=".LiveTvActivity" android:exported="false" />
         <activity android:name=".FreeTvActivity" android:exported="false" />
         <activity android:name=".HdTvActivity" android:exported="false" />
+        <activity android:name=".CustomTvActivity" android:exported="false" />
         <activity android:name=".LanguageActivity" android:exported="false" />
         <activity android:name=".PlaylistActivity" android:exported="false" />
         <activity android:name=".GuideActivity" android:exported="false" />
