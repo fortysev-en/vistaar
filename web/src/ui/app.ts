@@ -88,7 +88,6 @@ export function makeHeader(active: Name): Header {
     return el
   }
   const nav: HTMLElement = h('div', { class: 'nav' }, pill(null, 'search', 'search'), navTabs().map((i) => pill(i[0], null, i[1])))
-  const status = h('span', { class: 'status' })
   const clock = h('span', { class: 'clock' })
   const refresh = h('div', { class: 'circle', f: true, onclick: () => { Catalog.start(true); update() } }, icon('refresh', 24))
   const tick = () => { const d = new Date(); let hh = d.getHours(); const ap = hh >= 12 ? 'pm' : 'am'; hh = hh % 12 || 12; clock.textContent = hh + ':' + ('0' + d.getMinutes()).slice(-2) + ' ' + ap }
@@ -96,15 +95,13 @@ export function makeHeader(active: Name): Header {
   const update = () => {
     if (!Session.expired) expiryShown = false
     else if (!expiryShown) window.setTimeout(() => { if (Session.expired && !expiryShown && document.body.contains(clock)) askSignIn() }, 0)
-    status.textContent = Catalog.scanning ? `Checking ${Catalog.scanned}/${Catalog.all.length}` : ''
-    status.style.display = Catalog.scanning ? '' : 'none'
     if (Catalog.scanning) refresh.classList.add('spin'); else refresh.classList.remove('spin')
   }
   update()
   const el = h('div', { class: 'header' },
     h('div', { class: 'brand' }, brandMark(40), 'Vistaar'),
     nav,
-    h('div', { class: 'hright' }, status, clock, refresh, h('div', { class: 'circle', f: true, onclick: () => App.go('settings') }, icon('settings', 24))))
+    h('div', { class: 'hright' }, clock, refresh, h('div', { class: 'circle', f: true, onclick: () => App.go('settings') }, icon('settings', 24))))
   return { el, update, firstFocus: nav.children[1] as HTMLElement }
 }
 

@@ -38,4 +38,11 @@ export const Custom = {
       return null
     } catch (e) { return (e as Error).message || 'Could not load that playlist' }
   },
+
+  /** Removes the saved playlist entirely (the "My Playlist" tab goes back to its empty state). */
+  clear(): void {
+    const url = Store.customPlaylistUrl
+    if (url) { Store.remove('cm:' + hash(url)); Store.remove('cm:' + hash(url) + ':t') }
+    Store.customPlaylistUrl = ''; this.channels = []; this.cats = []; this.error = ''
+  },
 }
