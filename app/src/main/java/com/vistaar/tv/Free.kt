@@ -10,7 +10,8 @@ import java.io.File
  * so favourites survive playlist refreshes. Main-thread API, like [Catalog].
  */
 object Free {
-    const val DEFAULT = "https://iptv-org.github.io/iptv/countries/in.m3u"
+    /** Admin-curated channel list, merged server-side from Supabase; no longer user-editable (see [Custom] for that). */
+    const val DEFAULT = "https://oqqvqxdrhuaiyldqmlii.supabase.co/functions/v1/free-playlist"
     private const val CACHE_MS = 6 * 3600_000L
     private val main = Handler(Looper.getMainLooper())
     var dir: File? = null
@@ -29,7 +30,7 @@ object Free {
     private var langIds: Set<Long>? = null
     private var langKey = ""
 
-    /** Free channels limited to the languages chosen on first run. Falls back to everything if the language lists are missing or match nothing (custom playlists). */
+    /** Free channels limited to the languages chosen on first run. Falls back to everything if the language lists are missing or match nothing. */
     val shown: List<Channel> get() { val ids = langIds; return if (ids == null || channels.none { it.id in ids }) channels else channels.filter { it.id in ids } }
 
     /** Fetches the language lists for the chosen languages (cached 6 h). Cheap to call repeatedly: it only works when the choice changed. */
@@ -48,26 +49,6 @@ object Free {
         }.start()
     }
 
-    /** Switches to another playlist: fetches [url] first and only keeps it if it parses, so a bad link never wipes the list. */
-    fun switchTo(url: String, done: (String?) -> Unit) {
-        Thread {
-            var text = ""; var parsed: Pair<List<Channel>, List<String>>? = null; var err: String? = null
-            try {
-                text = Api.text(url)
-                if (!text.trimStart().startsWith("#EXTM3U")) throw ApiException("That link is not an M3U playlist")
-                val r = parse(text); parsed = r.first; err = r.second
-                if (parsed != null) File(dir, cacheName(url)).writeText(text)
-            } catch (e: Exception) { err = e.message ?: e.toString() }
-            main.post {
-                val p = parsed
-                if (p == null) { done(err ?: "Could not load that playlist"); return@post }
-                Store.playlistUrl = url; channels = p.first; cats = p.second; error = null; done(null)
-            }
-        }.start()
-    }
-
-    private fun cacheName(url: String = Store.playlistUrl) = "free-" + Integer.toHexString(url.hashCode()) + ".m3u"
-
     fun load(force: Boolean, done: () -> Unit) {
         if (loading || (!force && channels.isNotEmpty())) return
         loading = true; error = null; done()
@@ -81,9 +62,9 @@ object Free {
         }.start()
     }
 
-    private fun fetch(force: Boolean) = cachedText(cacheName(), Store.playlistUrl, force)
+    private fun fetch(force: Boolean) = cachedText("free.m3u", DEFAULT, force)
 
-    private fun cachedText(name: String, url: String, force: Boolean): String {
+    internal fun cachedText(name: String, url: String, force: Boolean): String {
         val f = File(dir, name)
         if (!force && f.exists() && System.currentTimeMillis() - f.lastModified() < CACHE_MS) return f.readText()
         return try {
@@ -96,8 +77,8 @@ object Free {
     private val quality = Regex("""\s*\((\d{3,4})p\)\s*$""")
     private val tags = Regex("""\s*\[[^\]]*]""")
 
-    /** Returns (channels, categories) or null with an error message. */
-    internal fun parse(text: String): Pair<Pair<List<Channel>, List<String>>?, String?> {
+    /** Returns (channels, categories) or null with an error message. [idSalt] keeps a second playlist's (e.g. [Custom]'s) ids out of this one's range. */
+    internal fun parse(text: String, idSalt: String = ""): Pair<Pair<List<Channel>, List<String>>?, String?> {
         class Raw(val id: Long, val name: String, val cat: String, val hd: Boolean, val logo: String, val url: String, val ua: String, val ref: String)
         val raw = ArrayList<Raw>(); val seen = HashSet<Long>()
         var info: String? = null; var ua = ""; var ref = ""
@@ -117,7 +98,7 @@ object Free {
                     val q = quality.find(name)?.groupValues?.get(1)?.toIntOrNull() ?: 0
                     name = name.replace(quality, "").trim()
                     if (name.isEmpty()) continue
-                    val id = -(fnv(attr(i, "tvg-id") + "|" + name) ushr 1) - 1
+                    val id = -(fnv(idSalt + attr(i, "tvg-id") + "|" + name) ushr 1) - 1
                     if (!seen.add(id)) continue
                     val cat = attr(i, "group-title").substringBefore(';').trim().ifEmpty { "General" }
                     raw.add(Raw(id, name, cat, q >= 720, attr(i, "tvg-logo"), line, ua, ref))

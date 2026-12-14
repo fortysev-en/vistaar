@@ -65,13 +65,13 @@ class SettingsActivity : Activity() {
         val info = packageManager.getPackageInfo(packageName, 0)
         val jio = Store.loggedIn
         val langSummary = { val l = Store.langs; if (l.isEmpty()) "All" else l.mapNotNull { LANGUAGES[it] }.sorted().let { n -> if (n.size <= 2) n.joinToString(", ") else "${n.size} languages" } }
-        val playlistName = { Store.playlistUrl.let { u -> if (u == Free.DEFAULT) "India (default)" else u.removePrefix("https://").removePrefix("http://").substringAfterLast('/').ifEmpty { u.take(28) } } }
+        val customPlaylistName = { Store.customPlaylistUrl.let { u -> if (u.isEmpty()) "Not set" else u.removePrefix("https://").removePrefix("http://").substringAfterLast('/').ifEmpty { u.take(28) } } }
         cats = listOf(
             Cat("Library", R.drawable.ic_channels, "Keep the channel list and your saved channels tidy.") { listOfNotNull(
                 Row("Refresh channels", if (jio) "Re-check which channels your plan includes" else "Reload the free channel list", if (Catalog.scanning) "Checking ${Catalog.scanned}/${Catalog.all.size}" else if (jio) "Checked ${checked()}" else "", 1) { Catalog.start(true); render() },
                 Row("Languages", "Only channels in these languages are listed", langSummary(), 1) { startActivity(Intent(this, LanguageActivity::class.java)) },
                 Row("Home categories", "Choose which rows Home shows first", Store.genres.let { g -> if (g.isEmpty()) "Default order" else g.take(2).joinToString(", ") { GENRES.getValue(it) } + if (g.size > 2) " +${g.size - 2}" else "" }, 1) { startActivity(Intent(this, LanguageActivity::class.java).putExtra("categories", true)) },
-                Row("Free TV playlist", "Choose a country or paste any M3U link", playlistName(), 1) { startActivity(Intent(this, PlaylistActivity::class.java)) },
+                Row("Custom Playlist M3U", "Paste your own M3U link; it shows under My Playlist", customPlaylistName(), 1) { startActivity(Intent(this, PlaylistActivity::class.java)) },
                 Row("Clear favourites", "Remove every saved channel", "${Catalog.favCount()} saved", 1) { Catalog.clearFavs(); render() },
                 Row("Reset order", "Put the tabs and categories back in their usual order", "", 1) { Order.resetAll(); render() },
                 Row("Clear recently watched", "Resets Home and the remembered audio language of each channel", "", 1) { Catalog.clearRecents(); Store.clearAudioPrefs(); render() }) },

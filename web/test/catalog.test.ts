@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { Catalog } from '../src/catalog'
+import { Custom } from '../src/custom'
 import { Free } from '../src/free'
 import type { Channel } from '../src/types'
 
 const ch = (id: string, name: string, extra: Partial<Channel> = {}): Channel =>
   ({ id, name, order: 0, lang: 1, hd: false, logo: '', url: '', ua: '', ref: '', cat: 0, premium: false, ...extra })
 const free = (id: string, name: string) => ch(id, name, { url: 'https://x/' + id + '.m3u8' })
+const custom = (id: string, name: string) => ch(id, name, { url: 'https://y/' + id + '.m3u8' })
 
 describe('twinOf (free channel to the same channel on the Jio plan)', () => {
   it('matches names across spacing, "(India)" and HD', () => {
@@ -24,5 +26,20 @@ describe('twinOf (free channel to the same channel on the Jio plan)', () => {
     expect(Catalog.twinOf('fa')).toBeNull()
     Catalog.playable.add('1132')
     expect(Catalog.twinOf('fa')).toBe('1132')
+  })
+})
+
+describe('free vs. custom playlist channels (id prefix keeps the two pools apart)', () => {
+  it('allFor routes a free id to Free.shown and a custom id to Custom.shown', () => {
+    Free.channels = [free('fa', 'A')]
+    Custom.channels = [custom('ca', 'B')]
+    expect(Catalog.allFor(free('fa', 'A'))).toBe(Free.shown)
+    expect(Catalog.allFor(custom('ca', 'B'))).toBe(Custom.shown)
+  })
+  it('recents resolves a custom id from Custom.shown, not Free.shown', () => {
+    Free.channels = [free('fa', 'A')]
+    Custom.channels = [custom('ca', 'B')]
+    Catalog.recentIds = () => ['ca']
+    expect(Catalog.recents().map((c) => c.id)).toEqual(['ca'])
   })
 })

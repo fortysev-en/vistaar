@@ -72,7 +72,7 @@ object Catalog {
     fun markBad(id: Long) = saveBad(bad() + (id to System.currentTimeMillis()))
     fun clearBad(id: Long) { val m = bad(); if (id in m) saveBad(m - id) }
     /** Saved channels in the viewer's own order (ones never moved keep Jio first, then free, after the arranged ones). */
-    fun favourites(): List<Channel> = Order.arrange(playableChannels().filter { it.id in favs } + Free.shown.filter { it.id in favs }, favOrder()) { it.id.toString() }
+    fun favourites(): List<Channel> = Order.arrange(playableChannels().filter { it.id in favs } + Free.shown.filter { it.id in favs } + Custom.shown.filter { it.id in favs }, favOrder()) { it.id.toString() }
 
     private fun favOrder() = Store.prefs.getString("favOrder", "")!!.split(",").filter { it.isNotEmpty() }
     /** [ids] is the order on screen; saved ids that are hidden right now (another language, signed out) are kept behind them. */
@@ -91,6 +91,7 @@ object Catalog {
         Store.prefs.edit().putString("favNames", n.toString()).apply()
     }
     fun freeChannels() = Free.shown
+    fun customChannels() = Custom.shown
 
     fun toggleFav(id: Long): Boolean {
         if (!favs.remove(id)) favs.add(id)
@@ -109,12 +110,15 @@ object Catalog {
         Store.prefs.edit().putString("recent", l.joinToString(",")).apply()
     }
     fun recents(): List<Channel> = recentIds().mapNotNull { id ->
-        if (id < 0) Free.shown.firstOrNull { it.id == id } else all.firstOrNull { it.id == id && it.id in playable }
+        if (id < 0) Free.shown.firstOrNull { it.id == id } ?: Custom.shown.firstOrNull { it.id == id } else all.firstOrNull { it.id == id && it.id in playable }
     }
     fun clearRecents() { Store.prefs.edit().remove("recent").apply() }
 
     /** Number shown for a channel: its position among the channels the plan includes. */
-    fun numberOf(id: Long) = (if (id < 0) Free.shown else playableChannels()).indexOfFirst { it.id == id } + 1
+    fun numberOf(id: Long): Int {
+        val pool = if (id >= 0) playableChannels() else if (Free.shown.any { it.id == id }) Free.shown else Custom.shown
+        return pool.indexOfFirst { it.id == id } + 1
+    }
 
     fun clearFavs() {
         favs.clear(); Store.prefs.edit().remove("favs").remove("favNames").remove("favOrder").apply()
@@ -144,6 +148,7 @@ object Catalog {
         if (favs.isEmpty()) favs.addAll(Store.prefs.getString("favs", "")!!.split(",").mapNotNull { it.toLongOrNull() })
         Free.load(force) { changed() }
         Free.loadLangs { changed() }
+        Custom.load(force) { changed() }
         if (!Store.loggedIn) { changed(); return } // free-only mode: nothing to check against a Jio plan
         if (!force && (scanning || all.isNotEmpty())) { changed(); return }
         val g = ++gen

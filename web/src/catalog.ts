@@ -1,5 +1,6 @@
 import * as Api from './api'
 import { Free } from './free'
+import { Custom } from './custom'
 import { Store } from './store'
 import { arrange } from './arrange'
 import { LANGUAGES, type Channel, type Program } from './types'
@@ -16,6 +17,8 @@ export const Epg = {
   cached(id: string, offset = 0): Program[] | null { const c = epgCache.get(id + ':' + offset); return c && Date.now() - c.at < 120_000 ? c.list : null },
   /** A day's programmes (offset 0 = today); free channels have no guide. Concurrent callers share one request. */
   load(id: string, offset = 0): Promise<Program[]> {
+    // A custom-playlist channel has no sensible twin to borrow a guide from.
+    if (id[0] === 'c') return Promise.resolve([])
     // Free channels have no guide of their own; borrow the one of the same channel on the Jio plan, if there is one.
     if (id[0] === 'f') { const t = Catalog.twinOf(id); return t ? this.load(t, offset) : Promise.resolve([]) }
     const hit = this.cached(id, offset)
@@ -59,7 +62,8 @@ export const Catalog = {
   /** Channels the plan includes, limited to the chosen languages. */
   playableChannels(): Channel[] { return this.all.filter((c) => this.playable.has(c.id) && this.visible(c)) },
   freeChannels(): Channel[] { return Free.shown },
-  allFor(c: Channel): Channel[] { return c.url ? this.freeChannels() : this.playableChannels() },
+  customChannels(): Channel[] { return Custom.shown },
+  allFor(c: Channel): Channel[] { return c.id[0] === 'f' ? this.freeChannels() : c.id[0] === 'c' ? this.customChannels() : this.playableChannels() },
 
   /** The playable Jio channel with the same name as free channel [id] ("StarPlus (India) HD" is "Star Plus HD"), or null. */
   twinOf(id: string): string | null {
@@ -73,7 +77,7 @@ export const Catalog = {
   isFav(id: string) { return favs.has(id) },
   favCount() { return favs.size },
   /** Saved channels in the viewer's own order (ones never moved keep Jio first, then free, after the arranged ones). */
-  favourites(): Channel[] { return arrange(this.playableChannels().filter((c) => favs.has(c.id)).concat(Free.shown.filter((c) => favs.has(c.id))), this.favOrder(), (c) => c.id) },
+  favourites(): Channel[] { return arrange(this.playableChannels().filter((c) => favs.has(c.id)).concat(Free.shown.filter((c) => favs.has(c.id))).concat(Custom.shown.filter((c) => favs.has(c.id))), this.favOrder(), (c) => c.id) },
   favOrder(): string[] { return Store.str('favOrder').split(',').filter(Boolean) },
   /** [ids] is the order on screen; saved ids that are hidden right now (another language, signed out) are kept behind them. */
   saveFavOrder(ids: string[]) { Store.put('favOrder', ids.concat(this.favOrder().filter((x) => ids.indexOf(x) < 0)).join(',')) },
@@ -95,7 +99,7 @@ export const Catalog = {
   recents(): Channel[] {
     const out: Channel[] = []
     for (const id of this.recentIds()) {
-      const c = id[0] === 'f' ? Free.shown.find((x) => x.id === id) : this.all.find((x) => x.id === id && this.playable.has(id))
+      const c = id[0] === 'f' ? Free.shown.find((x) => x.id === id) : id[0] === 'c' ? Custom.shown.find((x) => x.id === id) : this.all.find((x) => x.id === id && this.playable.has(id))
       if (c) out.push(c)
     }
     return out
@@ -120,7 +124,7 @@ export const Catalog = {
   /** Shows the saved list at once (fast open, like the Jio TV app), then always re-fetches and re-tests every channel in the background. Free-only mode loads just the free list. */
   start(force: boolean) {
     if (!favsLoaded) { favsLoaded = true; Store.str('favs').split(',').filter(Boolean).forEach((x) => favs.add(x)) }
-    Free.load(force, changed); Free.loadLangs(changed)
+    Free.load(force, changed); Free.loadLangs(changed); Custom.load(force, changed)
     if (!Store.loggedIn) { changed(); return }
     if (!force && (this.scanning || this.all.length)) { changed(); return }
     const g = ++gen

@@ -1,0 +1,41 @@
+import type { Channel } from './types'
+import { text as fetchText } from './api'
+import { Store } from './store'
+import { parseM3u, cachedText, hash } from './free'
+
+/** The viewer's own M3U playlist, shown under the "My Playlist" tab. Unlike Free this one is
+ * fully user-editable (see switchTo). Ids are prefixed 'c' so they can't collide with Free's 'f'-prefixed ones. */
+export const Custom = {
+  channels: [] as Channel[],
+  cats: [] as string[],
+  loading: false,
+  error: '' as string,
+
+  catName(lang: number): string { return this.cats[-lang - 1] || 'Custom' },
+  get shown(): Channel[] { return this.channels },
+
+  async load(force: boolean, done: () => void): Promise<void> {
+    const url = Store.customPlaylistUrl
+    if (!url) { this.channels = []; this.cats = []; this.error = ''; done(); return }
+    if (this.loading || (!force && this.channels.length)) return
+    this.loading = true; this.error = ''; done()
+    try {
+      const p = parseM3u(await cachedText(url, force, 'cm:'), 'c')
+      if (p) { this.channels = p.channels; this.cats = p.cats } else this.error = 'The playlist had no playable channels'
+    } catch (e) { this.error = (e as Error).message || 'Could not load the playlist' }
+    this.loading = false; done()
+  },
+
+  /** Switch playlist: fetch first and keep it only if it parses, so a bad link never wipes the list. Returns an error message or null. */
+  async switchTo(url: string): Promise<string | null> {
+    try {
+      const t = await fetchText(url)
+      if (t.trim().indexOf('#EXTM3U') !== 0) return 'That link is not an M3U playlist'
+      const p = parseM3u(t, 'c')
+      if (!p) return 'The playlist had no playable channels'
+      try { Store.put('cm:' + hash(url), t); Store.put('cm:' + hash(url) + ':t', String(Date.now())) } catch { /* ignore */ }
+      Store.customPlaylistUrl = url; this.channels = p.channels; this.cats = p.cats; this.error = ''
+      return null
+    } catch (e) { return (e as Error).message || 'Could not load that playlist' }
+  },
+}

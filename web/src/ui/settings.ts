@@ -2,12 +2,11 @@ import { GENRES } from '../types'
 import { Order } from './reorder'
 import * as Api from '../api'
 import { Catalog } from '../catalog'
-import { Free } from '../free'
 import { clear, h, icon } from '../dom'
 import { focusFirst, setFocus } from '../nav/focus'
 import type { Action } from '../nav/keys'
 import { Platform } from '../platform'
-import { DEFAULT_PLAYLIST, Store } from '../store'
+import { Store } from '../store'
 import { LANGUAGES } from '../types'
 import { VERSION } from '../version'
 import { App, navTabs, startTab, dialog, exitDialog, type Screen } from './app'
@@ -30,7 +29,7 @@ export function settingsScreen(p?: { cat?: number }): Screen {
 
   const checked = () => { const t = Number(Store.str('okAt') || 0); return t ? new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) + ', ' + fmtTime(t) : 'never' }
   const langSummary = () => { const l = Store.langs; if (!l.length) return 'All'; const n = l.map((x) => LANGUAGES[x]).filter(Boolean).sort(); return n.length <= 2 ? n.join(', ') : n.length + ' languages' }
-  const playlistName = () => { const u = Store.playlistUrl; return u === DEFAULT_PLAYLIST ? 'India (default)' : (u.replace(/^https?:\/\//, '').split('/').pop() || u).slice(0, 28) }
+  const customPlaylistName = () => { const u = Store.customPlaylistUrl; return u ? (u.replace(/^https?:\/\//, '').split('/').pop() || u).slice(0, 28) : 'Not set' }
 
   async function checkUpdate() {
     updateState = 'Checking…'; render()
@@ -55,7 +54,7 @@ export function settingsScreen(p?: { cat?: number }): Screen {
       { label: 'Refresh channels', desc: jio ? 'Re-check which channels your plan includes' : 'Reload the free channel list', value: Catalog.scanning ? `Checking ${Catalog.scanned}/${Catalog.all.length}` : jio ? 'Checked ' + checked() : '', act: () => { Catalog.start(true); render() } },
       { label: 'Languages', desc: 'Only channels in these languages are listed', value: langSummary(), act: () => App.go('language', { first: false }) },
       { label: 'Home categories', desc: 'Choose which rows Home shows first', value: genreSummary(), act: () => App.go('language', { first: false, categories: true }) },
-      { label: 'Free TV playlist', desc: 'Choose a country or paste any M3U link', value: playlistName(), act: () => App.go('playlist') },
+      { label: 'Custom Playlist M3U', desc: 'Paste your own M3U link; it shows under My Playlist', value: customPlaylistName(), act: () => App.go('playlist') },
       { label: 'Clear favourites', desc: 'Remove every saved channel', value: Catalog.favCount() + ' saved', act: () => { Catalog.clearFavs(); render() } },
       { label: 'Reset order', desc: 'Put the tabs and categories back in their usual order', act: () => { Order.resetAll(); render() } },
       { label: 'Clear recently watched', desc: 'Resets Home and the remembered audio language of each channel', act: () => { Catalog.clearRecents(); Store.clearAudioPrefs(); render() } },
@@ -125,4 +124,4 @@ export function settingsScreen(p?: { cat?: number }): Screen {
   }
 }
 
-export { dialog, Free }
+export { dialog }

@@ -28,6 +28,13 @@ open class FreeTvActivity : Activity() {
     protected open fun catOrder(counts: Map<String, Int>): List<String> = Free.cats.filter { it in counts }
     /** Key of the viewer's saved category order, or null when the categories are fixed (HD and Favourites). */
     protected open val orderKey: String? = "free"
+    /** Name shown for this screen's non-Jio channels, and what no-channel/loading messages call them. */
+    protected open val poolLabel = "Free TV"
+    protected open val poolNote = "A free stream from the community iptv-org playlist. Availability varies, and some channels may be offline."
+    protected open fun poolLoading() = Free.loading
+    protected open fun poolError() = Free.error
+    /** Shown instead of "No channels found" when there's a more useful thing to say (My Playlist with nothing set yet). */
+    protected open fun emptyMessage(): String? = null
 
     private data class Cat(val name: String?, val count: Int) // name null = all
 
@@ -136,9 +143,9 @@ open class FreeTvActivity : Activity() {
         val firstFill = channels.isEmpty() && newList.isNotEmpty()
         if (newList != channels) { channels = newList; chList.adapter?.notifyDataSetChanged() }
         empty.text = when {
-            Free.loading || Catalog.scanning && hdOnly -> "Loading channels…"
-            Free.error != null -> "Couldn't load the free channels (${Free.error}). Check your connection, then press the refresh button."
-            else -> "No channels found."
+            poolLoading() || Catalog.scanning && hdOnly -> "Loading channels…"
+            poolError() != null -> "Couldn't load the channels (${poolError()}). Check your connection, then press the refresh button."
+            else -> emptyMessage() ?: "No channels found."
         }
         empty.visibility = if (channels.isEmpty()) View.VISIBLE else View.GONE
         if (previewCh == null || channels.none { it.id == previewCh?.id }) channels.firstOrNull()?.let { preview(it) }
@@ -164,8 +171,8 @@ open class FreeTvActivity : Activity() {
         backdrop.setStyle(ch.id.toInt()); pArt.setStyle(ch.id.toInt()); pLogo.bind(ch)
         val free = ch.url.isNotEmpty()
         pCat.text = langName(ch.lang) + if (ch.hd) " · HD" else ""
-        pSub.text = "${Catalog.label(ch)} · ${Catalog.numberOf(ch.id)}"; pTitle.text = Catalog.label(ch); pMeta.text = (if (free) "Free TV" else "Jio TV") + if (ch.hd) " · HD" else ""
-        pNote.text = if (free) "A free stream from the community iptv-org playlist. Availability varies, and some channels may be offline." else "On your Jio plan."
+        pSub.text = "${Catalog.label(ch)} · ${Catalog.numberOf(ch.id)}"; pTitle.text = Catalog.label(ch); pMeta.text = (if (free) poolLabel else "Jio TV") + if (ch.hd) " · HD" else ""
+        pNote.text = if (free) poolNote else "On your Jio plan."
     }
 
     /** Down on the last channel stays put; Left goes back to the open category, not whichever row is nearest. */

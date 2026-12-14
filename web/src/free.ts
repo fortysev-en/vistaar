@@ -19,8 +19,9 @@ const TAGS = /\s*\[[^\]]*]/g
 
 export interface Parsed { channels: Channel[]; cats: string[] }
 
-/** Returns null when the text has no playable channels. YouTube and non-http entries are skipped (the player can't play them). */
-export function parseM3u(text: string): Parsed | null {
+/** Returns null when the text has no playable channels. YouTube and non-http entries are skipped (the player can't play them).
+ * [idPrefix] keeps a second playlist's (e.g. Custom's) ids in their own namespace, distinct from this one's. */
+export function parseM3u(text: string, idPrefix = 'f'): Parsed | null {
   interface Raw { id: string; name: string; cat: string; hd: boolean; logo: string; url: string; ua: string; ref: string }
   const raw: Raw[] = []
   const seen = new Set<string>()
@@ -43,7 +44,7 @@ export function parseM3u(text: string): Parsed | null {
     const q = parseInt((QUALITY.exec(name) || [])[1] || '0', 10) || 0
     name = name.replace(QUALITY, '').trim()
     if (!name) continue
-    const id = 'f' + (fnv(attr(i, 'tvg-id') + '|' + name) >> 1n).toString(16)
+    const id = idPrefix + (fnv(attr(i, 'tvg-id') + '|' + name) >> 1n).toString(16)
     if (seen.has(id)) continue
     seen.add(id)
     const cat = attr(i, 'group-title').split(';')[0].trim() || 'General'
@@ -66,11 +67,14 @@ export const LANG_FILES: Record<number, string> = {
 import { text as fetchText } from './api'
 import { Store } from './store'
 
-const SIX_H = 6 * 3600_000
-function hash(s: string): string { let x = 0; for (let i = 0; i < s.length; i++) x = (x * 31 + s.charCodeAt(i)) | 0; return (x >>> 0).toString(16) }
+/** Admin-curated channel list, merged server-side from Supabase; no longer user-editable (see custom.ts for that). */
+export const FREE_SOURCE_URL = 'https://oqqvqxdrhuaiyldqmlii.supabase.co/functions/v1/free-playlist'
 
-async function cachedText(url: string, force: boolean): Promise<string> {
-  const k = 'fm:' + hash(url)
+export const SIX_H = 6 * 3600_000
+export function hash(s: string): string { let x = 0; for (let i = 0; i < s.length; i++) x = (x * 31 + s.charCodeAt(i)) | 0; return (x >>> 0).toString(16) }
+
+export async function cachedText(url: string, force: boolean, keyPrefix = 'fm:'): Promise<string> {
+  const k = keyPrefix + hash(url)
   const at = Number(Store.str(k + ':t') || 0)
   const hit = Store.str(k)
   if (!force && hit && Date.now() - at < SIX_H) return hit
@@ -92,7 +96,7 @@ export const Free = {
 
   catName(lang: number): string { return this.cats[-lang - 1] || 'Free' },
 
-  /** Free channels limited to the chosen languages; falls back to all if the language lists are missing or match nothing (custom playlists). */
+  /** Free channels limited to the chosen languages; falls back to all if the language lists are missing or match nothing. */
   get shown(): Channel[] {
     const ids = this.langIds
     if (!ids || !this.channels.some((c) => ids.has(c.id))) return this.channels
@@ -103,23 +107,10 @@ export const Free = {
     if (this.loading || (!force && this.channels.length)) return
     this.loading = true; this.error = ''; done()
     try {
-      const p = parseM3u(await cachedText(Store.playlistUrl, force))
+      const p = parseM3u(await cachedText(FREE_SOURCE_URL, force))
       if (p) { this.channels = p.channels; this.cats = p.cats } else this.error = 'The playlist had no playable channels'
     } catch (e) { this.error = (e as Error).message || 'Could not load the free channels' }
     this.loading = false; done()
-  },
-
-  /** Switch playlist: fetch first and keep it only if it parses, so a bad link never wipes the list. Returns an error message or null. */
-  async switchTo(url: string): Promise<string | null> {
-    try {
-      const t = await fetchText(url)
-      if (t.trim().indexOf('#EXTM3U') !== 0) return 'That link is not an M3U playlist'
-      const p = parseM3u(t)
-      if (!p) return 'The playlist had no playable channels'
-      try { Store.put('fm:' + hash(url), t); Store.put('fm:' + hash(url) + ':t', String(Date.now())) } catch { /* ignore */ }
-      Store.playlistUrl = url; this.channels = p.channels; this.cats = p.cats; this.error = ''
-      return null
-    } catch (e) { return (e as Error).message || 'Could not load that playlist' }
   },
 
   /** Fetch iptv-org's per-language lists for the chosen languages (ids only are cached). Cheap to call repeatedly. */

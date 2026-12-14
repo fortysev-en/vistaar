@@ -8,15 +8,16 @@ import { GENRES, type Channel, type Program } from '../types'
 import { App, makeHeader, type Name, type Screen } from './app'
 import { artBg, fmtTime, langName, liveBadge, logoBox, progressBar, VList } from './widgets'
 import { Free } from '../free'
+import { Custom } from '../custom'
 
-/** Jio TV, Free TV and HD: categories | channel list | live preview. One screen, three pools (port of LiveTvActivity / FreeTvActivity / HdTvActivity). */
+/** Jio TV, Free TV, HD and My Playlist: categories | channel list | live preview. One screen, four pools (port of LiveTvActivity / FreeTvActivity / HdTvActivity / CustomTvActivity). */
 
-type Kind = 'jio' | 'free' | 'hd'
+type Kind = 'jio' | 'free' | 'hd' | 'custom'
 interface Cat { key: string; label: string; count: number }
 const memo: { [k: string]: { cat: string; byGenre: boolean } } = {}
 
 export function browserScreen(kind: Kind, params?: { focusId?: string }): Screen {
-  const name: Name = kind === 'jio' ? 'jiotv' : kind === 'free' ? 'freetv' : 'hd'
+  const name: Name = kind === 'jio' ? 'jiotv' : kind === 'free' ? 'freetv' : kind === 'custom' ? 'customtv' : 'hd'
   const m = memo[kind] || (memo[kind] = { cat: '*', byGenre: Store.str('liveByGenre') !== '0' })
   let cats: Cat[] = []
   let cat = m.cat
@@ -62,10 +63,12 @@ export function browserScreen(kind: Kind, params?: { focusId?: string }): Screen
   function pool(): Channel[] {
     if (kind === 'jio') return Catalog.playableChannels()
     if (kind === 'free') return Catalog.freeChannels()
+    if (kind === 'custom') return Catalog.customChannels()
     return Catalog.playableChannels().filter((c) => c.hd).concat(Catalog.freeChannels().filter((c) => c.hd))
   }
   function catOf(c: Channel): string {
     if (kind === 'free') return Free.catName(c.lang)
+    if (kind === 'custom') return Custom.catName(c.lang)
     if (kind === 'hd') return c.url ? 'Free TV' : 'Jio TV'
     if (byGenre) return String(GENRES.some((g) => g[0] === c.cat) ? c.cat : 0)
     return String(c.lang)
@@ -75,7 +78,7 @@ export function browserScreen(kind: Kind, params?: { focusId?: string }): Screen
     return key
   }
   /** Key of the viewer's saved category order, or '' when the categories are fixed (HD and Favourites). */
-  const orderKey = () => (kind === 'free' ? 'free' : kind === 'jio' ? 'jio.' + (byGenre ? 'genre' : 'lang') : '')
+  const orderKey = () => (kind === 'free' || kind === 'custom' ? kind : kind === 'jio' ? 'jio.' + (byGenre ? 'genre' : 'lang') : '')
   function orderOf(counts: { [k: string]: number }): string[] {
     const l = defaultOrder(counts)
     return orderKey() ? Order.arrange(l, orderKey(), (k) => k) : l
@@ -83,6 +86,7 @@ export function browserScreen(kind: Kind, params?: { focusId?: string }): Screen
   function defaultOrder(counts: { [k: string]: number }): string[] {
     const keys = Object.keys(counts)
     if (kind === 'free') return Free.cats.filter((c) => counts[c])
+    if (kind === 'custom') return Custom.cats.filter((c) => counts[c])
     if (kind === 'hd') return ['Jio TV', 'Free TV'].filter((c) => counts[c])
     if (byGenre) return GENRES.map((g) => String(g[0])).concat('0').filter((k) => counts[k])
     return keys.sort((a, b) => (a === '1' ? 0 : a === '6' ? 1 : 2) - (b === '1' ? 0 : b === '6' ? 1 : 2) || counts[b] - counts[a])
@@ -109,6 +113,7 @@ export function browserScreen(kind: Kind, params?: { focusId?: string }): Screen
   }
   function emptyText(): string {
     if (kind === 'free') return Free.loading ? 'Loading the free channels…' : Free.error ? 'Couldn’t load the free channels. ' + Free.error : 'No channels in this list.'
+    if (kind === 'custom') return Custom.loading ? 'Loading channels…' : Custom.error ? 'Couldn’t load the channels. ' + Custom.error : !Store.customPlaylistUrl ? 'No playlist set. Add one in Settings → Custom Playlist M3U.' : 'No channels in this list.'
     if (kind === 'jio') return Catalog.scanning ? 'Checking which channels your plan includes…' : 'No channels found for your plan and languages.'
     return Catalog.scanning || Free.loading ? 'Loading HD channels…' : 'No HD channels found.'
   }
@@ -171,8 +176,8 @@ export function browserScreen(kind: Kind, params?: { focusId?: string }): Screen
     pLang.textContent = langName(ch.lang) + (ch.hd ? ' · HD' : '')
     pSub.textContent = Catalog.label(ch) + ' · ' + Catalog.numberOf(ch)
     pTitle.textContent = Catalog.label(ch)
-    pMeta.textContent = ch.url ? (kind === 'hd' ? 'Free TV' : Free.catName(ch.lang)) + (ch.hd ? ' · HD' : '') + ' · a free stream, availability varies' : ''
-    pDesc.textContent = ch.url ? 'A free stream from the community iptv-org playlist. Availability varies, and some channels may be offline.' : ''
+    pMeta.textContent = ch.url ? (kind === 'hd' ? 'Free TV' : kind === 'custom' ? 'My Playlist' : Free.catName(ch.lang)) + (ch.hd ? ' · HD' : '') + ' · a free stream, availability varies' : ''
+    pDesc.textContent = ch.url ? (kind === 'custom' ? 'A stream from your own custom playlist.' : 'A free stream from the community iptv-org playlist. Availability varies, and some channels may be offline.') : ''
     pTm.className = 'tm hide'
     if (!ch.url) Epg.load(ch.id).then((l) => {
       if (!preview || preview.id !== ch.id) return

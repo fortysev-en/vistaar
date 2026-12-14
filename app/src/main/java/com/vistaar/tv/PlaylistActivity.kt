@@ -9,13 +9,14 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 
-/** Free TV playlist: pick an iptv-org country playlist or type any M3U link with the on-screen keyboard. The old list is kept if the new one fails. */
+/** Custom Playlist M3U: the viewer's own link, picked from an iptv-org country list or typed with the on-screen keyboard. The old list is kept if the new one fails. */
 class PlaylistActivity : Activity(), RemoteText {
     override fun onRemoteText(s: String) { url = s.trim().take(300); update() }
     private lateinit var urlText: TextView
     private lateinit var status: TextView
     private var url = ""
     private var busy = false
+    private var caps = false
 
     private val presets = listOf("India" to "in", "United States" to "us", "United Kingdom" to "gb", "Pakistan" to "pk", "Bangladesh" to "bd", "Nepal" to "np",
         "Sri Lanka" to "lk", "United Arab Emirates" to "ae", "Singapore" to "sg", "Malaysia" to "my", "Canada" to "ca", "Australia" to "au")
@@ -23,7 +24,7 @@ class PlaylistActivity : Activity(), RemoteText {
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
         Store.init(this)
-        url = Store.playlistUrl
+        url = Store.customPlaylistUrl
 
         urlText = txt("", 26, N.TEXT, 500, mono = true).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.START }
         status = txt("", 20, N.MUTED)
@@ -42,10 +43,13 @@ class PlaylistActivity : Activity(), RemoteText {
         val keyboard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; noClip()
             "abcdefghijklmnopqrstuvwxyz0123456789".chunked(9).forEach { r ->
-                addView(row(*r.map { c -> key(c.toString().uppercase(), null) { type(c.toString()) } to 1f }.toTypedArray()), LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(10) })
+                addView(row(*r.map { c -> key(c.uppercaseChar().toString(), null) { type(c) } to 1f }.toTypedArray()), LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(10) })
             }
-            addView(row(*":/.-_?=&%".map { c -> key(c.toString(), null) { type(c.toString()) } to 1f }.toTypedArray()), LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(10) })
-            addView(row(key("https://", null) { url = "https://"; update() } to 2f, key(null, R.drawable.ic_backspace) { if (url.isNotEmpty()) { url = url.dropLast(1); update() } } to 1f,
+            // Full symbol set a URL (or query string) might need, not just the handful that used to be here.
+            "~!@#$^*()+[]{}|;'\"<>,:/.-_?=&%".chunked(10).forEach { r ->
+                addView(row(*r.map { c -> key(c.toString(), null) { type(c) } to 1f }.toTypedArray()), LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(10) })
+            }
+            addView(row(key("Caps", null) { caps = !caps; update() } to 2f, key("https://", null) { url = "https://"; update() } to 2f, key(null, R.drawable.ic_backspace) { if (url.isNotEmpty()) { url = url.dropLast(1); update() } } to 1f,
                 key("Clear", null) { url = ""; update() } to 1f), LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(10) })
         }
         val use = LinearLayout(this).apply {
@@ -54,12 +58,12 @@ class PlaylistActivity : Activity(), RemoteText {
         }
         val presetList = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; noClip(); setPadding(px(8), px(4), px(8), px(40))
-            presets.forEachIndexed { i, (name, code) ->
+            presets.forEach { (name, code) ->
                 val link = "https://iptv-org.github.io/iptv/countries/$code.m3u"
                 addView(LinearLayout(context).apply {
                     gravity = Gravity.CENTER_VERTICAL; focusSkin(px(14), N.SURFACE, 1.03f); setPadding(px(22), 0, px(22), 0)
                     addView(txt(name, 22, N.TEXT, 500, tag = "p"), LinearLayout.LayoutParams(0, -2, 1f))
-                    addView(txt(if (i == 0) "default" else code.uppercase(), 18, N.MUTED, mono = true, tag = "s"))
+                    addView(txt(code.uppercase(), 18, N.MUTED, mono = true, tag = "s"))
                     setOnClickListener { url = link; update(); apply(link) }
                 }, LinearLayout.LayoutParams(-1, px(68)).apply { bottomMargin = px(8) })
             }
@@ -75,8 +79,8 @@ class PlaylistActivity : Activity(), RemoteText {
             }, FrameLayout.LayoutParams(-2, px(52)).apply { setMargins(px(96), px(54), 0, 0) })
             addView(LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL; noClip()
-                addView(txt("Free TV playlist", 48, N.TEXT, 600).apply { letterSpacing = -0.01f })
-                addView(txt("Any M3U link works. The default is the iptv-org India list.", 22, N.MUTED), LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(8); bottomMargin = px(20) })
+                addView(txt("Custom Playlist M3U", 48, N.TEXT, 600).apply { letterSpacing = -0.01f })
+                addView(txt("Your own M3U link. It shows under the My Playlist tab.", 22, N.MUTED), LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(8); bottomMargin = px(20) })
                 addView(box, LinearLayout.LayoutParams(-1, px(104)))
                 addView(keyboard, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(6) })
                 addView(use, LinearLayout.LayoutParams(-1, px(72)).apply { topMargin = px(20) })
@@ -91,17 +95,20 @@ class PlaylistActivity : Activity(), RemoteText {
         update()
     }
 
-    private fun type(s: String) { if (url.length < 200) { url += s; update() } }
+    private fun type(c: Char) { if (url.length < 300) { url += if (caps) c.uppercaseChar() else c; update() } }
 
-    private fun update() { urlText.text = url.ifEmpty { "https://" }; urlText.setTextColor(if (url.isEmpty()) N.DIM else N.TEXT) }
+    private fun update() {
+        urlText.text = url.ifEmpty { "https://" } + if (caps) "   ⇧" else ""
+        urlText.setTextColor(if (url.isEmpty()) N.DIM else N.TEXT)
+    }
 
     private fun apply(link: String) {
         if (busy) return
         if (!link.startsWith("http://") && !link.startsWith("https://")) { say("The link must start with http:// or https://", true); return }
         busy = true; say("Loading playlist…", false)
-        Free.switchTo(link) { err ->
+        Custom.switchTo(link) { err ->
             busy = false
-            if (err == null) say("Loaded ${Free.channels.size} channels. Free TV now uses this playlist.", false) else say("$err. The previous playlist is still in use.", true)
+            if (err == null) say("Loaded ${Custom.channels.size} channels under My Playlist.", false) else say("$err. The previous playlist is still in use.", true)
         }
     }
 

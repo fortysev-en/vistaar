@@ -329,7 +329,7 @@ object Api {
 object Store {
     private lateinit var sp: android.content.SharedPreferences
     lateinit var appContext: Context private set
-    fun init(c: Context) { appContext = c.applicationContext; sp = c.getSharedPreferences("vistaar", Context.MODE_PRIVATE); Free.dir = c.cacheDir }
+    fun init(c: Context) { appContext = c.applicationContext; sp = c.getSharedPreferences("vistaar", Context.MODE_PRIVATE); Free.dir = c.cacheDir; Custom.dir = c.cacheDir; migrateCustomPlaylist() }
     private fun s(k: String) = sp.getString(k, "") ?: ""
     val deviceId: String get() = s("deviceId").ifEmpty {
         java.util.UUID.randomUUID().toString().replace("-", "").take(16).also { sp.edit().putString("deviceId", it).apply() }
@@ -368,6 +368,15 @@ object Store {
     fun setGenres(l: Collection<Int>) { sp.edit().putString("genres", l.joinToString(",")).apply() }
     fun setLangs(l: Set<Int>) { sp.edit().putString("langs", l.joinToString(",")).putBoolean("langsDone", true).apply() }
     var playlistUrl: String get() = s("playlist").ifEmpty { Free.DEFAULT }; set(v) { sp.edit().putString("playlist", v).apply() }
+    /** The viewer's own M3U link, shown under "My Playlist"; empty means none set. */
+    var customPlaylistUrl: String get() = s("customPlaylist"); set(v) { sp.edit().putString("customPlaylist", v).apply() }
+    /** A pre-0.5.1 user who'd already set their own Free TV link keeps it, now under "My Playlist" instead. Runs once. */
+    private fun migrateCustomPlaylist() {
+        if (sp.getBoolean("customMigrated", false)) return
+        val old = s("playlist")
+        if (old.isNotEmpty() && old != "https://iptv-org.github.io/iptv/countries/in.m3u") customPlaylistUrl = old
+        sp.edit().putBoolean("customMigrated", true).apply()
+    }
     fun audioPref(id: Long) = s("aud.$id")
     fun setAudioPref(id: Long, v: String) { sp.edit().putString("aud.$id", v).apply() }
     fun clearAudioPrefs() { val e = sp.edit(); sp.all.keys.filter { it.startsWith("aud.") }.forEach { e.remove(it) }; e.apply() }

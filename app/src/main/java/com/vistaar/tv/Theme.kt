@@ -411,7 +411,7 @@ internal fun Activity.goTo(cls: Class<*>) {
 internal fun navTabs(): List<Pair<String, Class<out Activity>>> {
     val jio = Store.loggedIn
     val tabs: List<Pair<String, Class<out Activity>>> = listOf("Home" to HomeActivity::class.java, "Jio TV" to LiveTvActivity::class.java, "Free TV" to FreeTvActivity::class.java,
-        "HD" to HdTvActivity::class.java, "Guide" to GuideActivity::class.java, "Favourites" to FavoritesActivity::class.java)
+        "HD" to HdTvActivity::class.java, "Guide" to GuideActivity::class.java, "Favourites" to FavoritesActivity::class.java, "My Playlist" to CustomTvActivity::class.java)
     return Order.arrange(tabs.filter { jio || it.second != LiveTvActivity::class.java && it.second != GuideActivity::class.java }, "tabs") { it.first }
 }
 

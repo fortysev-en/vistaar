@@ -12,7 +12,7 @@ import { logoBox } from './widgets'
 export const DISCLAIMER_VERSION = 1
 export const DISCLAIMER_TEXT = 'Vistaar is a media player only. It does not host, store or provide any content. Vistaar is not affiliated with any broadcaster, channel or content provider, including Jio, and does not endorse the use of illegal content sources. Free channels come from public playlists, and Jio channels appear only if you sign in with your own subscription. You are responsible for what you watch.'
 
-export type Name = 'rename' | 'login' | 'language' | 'home' | 'jiotv' | 'freetv' | 'hd' | 'guide' | 'favs' | 'search' | 'settings' | 'playlist' | 'player' | 'disclaimer'
+export type Name = 'rename' | 'login' | 'language' | 'home' | 'jiotv' | 'freetv' | 'hd' | 'customtv' | 'guide' | 'favs' | 'search' | 'settings' | 'playlist' | 'player' | 'disclaimer'
 
 export interface Screen {
   el: HTMLElement
@@ -124,7 +124,7 @@ export interface Header { el: HTMLElement; update(): void; firstFocus: HTMLEleme
 /** The header tabs this viewer has, in their saved order. Free-only mode has no Jio channels or guide. */
 export function navTabs(): Array<[string, Name]> {
   const jio = Store.loggedIn
-  const items: Array<[string, Name]> = [['Home', 'home'], ['Jio TV', 'jiotv'], ['Free TV', 'freetv'], ['HD', 'hd'], ['Guide', 'guide'], ['Favourites', 'favs']]
+  const items: Array<[string, Name]> = [['Home', 'home'], ['Jio TV', 'jiotv'], ['Free TV', 'freetv'], ['HD', 'hd'], ['Guide', 'guide'], ['Favourites', 'favs'], ['My Playlist', 'customtv']]
   return Order.arrange(items.filter((i) => jio || (i[1] !== 'jiotv' && i[1] !== 'guide')), 'tabs', (i) => i[1])
 }
 

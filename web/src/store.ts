@@ -60,6 +60,17 @@ export const Store = {
   get playlistUrl() { return get('playlist') || DEFAULT_PLAYLIST },
   set playlistUrl(v: string) { set('playlist', v) },
 
+  /** The viewer's own M3U link, shown under "My Playlist"; empty means none set. */
+  get customPlaylistUrl() {
+    if (get('customMigrated') !== '1') {
+      const old = get('playlist')
+      if (old && old !== DEFAULT_PLAYLIST) set('customPlaylist', old)
+      set('customMigrated', '1')
+    }
+    return get('customPlaylist')
+  },
+  set customPlaylistUrl(v: string) { set('customPlaylist', v) },
+
   audioPref(id: string) { return get('aud.' + id) },
   setAudioPref(id: string, v: string) { set('aud.' + id, v) },
   clearAudioPrefs() { if (ls) Object.keys(ls).filter((k) => k.startsWith('aud.')).forEach((k) => ls!.removeItem(k)); else Object.keys(mem).filter((k) => k.startsWith('aud.')).forEach((k) => delete mem[k]) },
