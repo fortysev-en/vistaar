@@ -19,7 +19,14 @@ export const Platform = {
   relay(method: string, params: unknown, timeoutMs = 20000): Promise<any> {
     if (this.hasService) return this.luna(method, params, timeoutMs)
     if (this.isTizen) {
-      return fetch('http://127.0.0.1:' + TIZEN_RELAY_PORT + '/' + method, { method: 'POST', body: JSON.stringify(params) }).then((r) => r.json())
+      const call = () => fetch('http://127.0.0.1:' + TIZEN_RELAY_PORT + '/' + method, { method: 'POST', body: JSON.stringify(params) }).then((r) => r.json())
+      // Confirmed live: a whole session where every relay call failed "Failed to fetch" because the one launch
+      // attempt in init() silently missed -- Tizen gives no event for "the service is now listening", so retry
+      // the launch and the call once, with a short wait for it to actually come up, before giving up.
+      return call().catch(() => {
+        this.launchRelayService()
+        return new Promise((resolve, reject) => setTimeout(() => call().then(resolve, reject), 1500))
+      })
     }
     return Promise.reject(new Error('no relay available'))
   },
@@ -41,10 +48,16 @@ export const Platform = {
     const t = (window as any).tizen
     if (!t || !t.tvinputdevice) return
     ;['ChannelUp', 'ChannelDown', 'MediaPlay', 'MediaPause', 'MediaPlayPause', 'MediaStop'].forEach((k) => { try { t.tvinputdevice.registerKey(k) } catch { /* not available on this model */ } })
-    // Starts the licence-relay Web Service (tizen/service/index.js) -- it isn't launched automatically alongside
-    // the UI app, unlike webOS's Luna services. A missed/failed launch just means the relay calls later time out.
+    this.launchRelayService()
+  },
+
+  /** Starts the licence-relay Web Service (tizen/service/index.js) -- it isn't launched automatically alongside
+   * the UI app, unlike webOS's Luna services, and Tizen gives no event for "it's listening now". Called once from
+   * init() and again from relay() if a call to it fails, since the first launch can silently miss. */
+  launchRelayService() {
+    const t = (window as any).tizen
     try {
-      if (t.application) {
+      if (t && t.application) {
         const pkg = t.application.getCurrentApplication().appInfo.packageId
         t.application.launchAppControl(new t.ApplicationControl('http://tizen.org/appcontrol/operation/service'), pkg + '.LicenseRelay', null, null, null)
       }
