@@ -43,6 +43,13 @@ import java.util.concurrent.Executors
 
 /** The live player: playback logic unchanged, with an overlay for info, controls, a side sheet and an error card. */
 class PlayerActivity : Activity() {
+    private val DRM_ERROR_CODES = setOf(
+        PlaybackException.ERROR_CODE_DRM_UNSPECIFIED, PlaybackException.ERROR_CODE_DRM_SCHEME_UNSUPPORTED,
+        PlaybackException.ERROR_CODE_DRM_PROVISIONING_FAILED, PlaybackException.ERROR_CODE_DRM_CONTENT_ERROR,
+        PlaybackException.ERROR_CODE_DRM_LICENSE_ACQUISITION_FAILED, PlaybackException.ERROR_CODE_DRM_DISALLOWED_OPERATION,
+        PlaybackException.ERROR_CODE_DRM_SYSTEM_ERROR, PlaybackException.ERROR_CODE_DRM_DEVICE_REVOKED,
+        PlaybackException.ERROR_CODE_DRM_LICENSE_EXPIRED,
+    )
     private data class Item(val label: String, val sub: String = "", val checked: Boolean = false)
     private data class Track(val group: TrackGroup, val index: Int, val format: Format)
 
@@ -124,15 +131,22 @@ class PlayerActivity : Activity() {
                 override fun onPlayerError(e: PlaybackException) {
                     val http = e.cause as? HttpDataSource.InvalidResponseCodeException
                     RemoteLog.e("player error ${e.errorCodeName}: ${e.cause} uri=${http?.dataSpec?.uri?.let { it.host + it.path }}")
+                    // Widevine key/session races right after a channel switch (confirmed live: ERROR_CODE_DRM_SYSTEM_ERROR,
+                    // "Crypto key not available") are transient -- a fresh DRM session a beat later usually gets the key fine.
+                    // Give those more attempts, with a short delay so the device's DRM stack has time to settle, before
+                    // giving up on a channel that's actually fine.
+                    val drm = e.errorCode in DRM_ERROR_CODES
+                    val maxRetries = if (drm) 5 else 2
+                    val delay = if (drm) 600L else 0L
                     val replaying = replay
                     if (replaying != null) { // a catch-up stream that "resolved" OK but won't actually play: retry it, then give up on catch-up, not on live
-                        if (retries++ < 2) { setMeta("Reconnecting…"); reveal(true); tuneReplay(replaying) }
+                        if (retries++ < maxRetries) { setMeta("Reconnecting…"); reveal(true); ui.postDelayed({ tuneReplay(replaying) }, delay) }
                         else showError("Catch-up unavailable", "${replaying.title} can't be played back right now. Try watching live instead.")
                         return
                     }
                     // Live token/edge expiry: re-resolve the URL a couple of times instead of dying.
                     ready.remove(channels[index].id) // its URL may be what expired
-                    if (retries++ < 2) { setMeta("Reconnecting…"); reveal(true); tune(index) }
+                    if (retries++ < maxRetries) { setMeta("Reconnecting…"); reveal(true); ui.postDelayed({ tune(index) }, delay) }
                     else { Catalog.markBad(channels[index].id); showError("Playback error", "The stream stopped (${e.errorCodeName}). Check your connection and try again.") }
                 }
                 override fun onTracksChanged(tracks: androidx.media3.common.Tracks) { updateLabels(); applySavedAudio(); if (audioStatus() != "NO_AUDIO_TRACK") noAudio.visibility = View.GONE }
