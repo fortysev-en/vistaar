@@ -43,3 +43,25 @@ describe('free vs. custom playlist channels (id prefix keeps the two pools apart
     expect(Catalog.recents().map((c) => c.id)).toEqual(['ca'])
   })
 })
+
+describe('favourites', () => {
+  it('drops a favourite once its playlist empties and no longer has it', () => {
+    Catalog.clearFavs()
+    Catalog.all = []; Catalog.playable = new Set()
+    Free.channels = [free('fa', 'A')]; Free.loading = false
+    Custom.channels = []; Custom.loading = false
+    Catalog.toggleFav('fa')
+    expect(Catalog.favourites().map((c) => c.id)).toEqual(['fa'])
+    Free.channels = [] // the admin emptied Free TV (or Custom.clear() ran)
+    expect(Catalog.favourites()).toEqual([])
+    expect(Catalog.isFav('fa')).toBe(false) // the dead favourite itself is forgotten, not just hidden
+  })
+  it('never lists the same channel twice, even if two pools return the same id', () => {
+    Catalog.clearFavs()
+    Catalog.all = []; Catalog.playable = new Set()
+    Free.channels = [free('fa', 'A')]; Free.loading = false
+    Custom.channels = [custom('fa', 'A')]; Custom.loading = false // contrived: same id surfaces from both pools
+    Catalog.toggleFav('fa')
+    expect(Catalog.favourites().map((c) => c.id)).toEqual(['fa'])
+  })
+})

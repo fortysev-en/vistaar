@@ -72,7 +72,28 @@ object Catalog {
     fun markBad(id: Long) = saveBad(bad() + (id to System.currentTimeMillis()))
     fun clearBad(id: Long) { val m = bad(); if (id in m) saveBad(m - id) }
     /** Saved channels in the viewer's own order (ones never moved keep Jio first, then free, after the arranged ones). */
-    fun favourites(): List<Channel> = Order.arrange(playableChannels().filter { it.id in favs } + Free.shown.filter { it.id in favs } + Custom.shown.filter { it.id in favs }, favOrder()) { it.id.toString() }
+    fun favourites(): List<Channel> {
+        pruneDeadFavs()
+        val all = (playableChannels().filter { it.id in favs } + Free.shown.filter { it.id in favs } + Custom.shown.filter { it.id in favs }).distinctBy { it.id }
+        return Order.arrange(all, favOrder()) { it.id.toString() }
+    }
+
+    /** Drops favourites whose channel came from Free TV or My Playlist once that source has fully reloaded and no
+     * longer has them (the admin emptied Free TV, or the playlist was removed/switched) -- a stale favourite shouldn't
+     * outlive its own playlist. Jio favourites (positive ids) are never pruned here: [playableChannels] can be
+     * legitimately empty for a moment (offline, scanning, signed out) without the plan actually dropping the channel. */
+    private fun pruneDeadFavs() {
+        if (Free.loading || Custom.loading || favs.isEmpty()) return
+        val alive = (Free.shown.map { it.id } + Custom.shown.map { it.id }).toHashSet()
+        val dead = favs.filter { it < 0 && it !in alive }
+        if (dead.isEmpty()) return
+        favs.removeAll(dead.toSet())
+        val deadStr = dead.map { it.toString() }.toSet()
+        Store.prefs.edit().putString("favs", favs.joinToString(","))
+            .putString("favNames", names().apply { dead.forEach { remove(it.toString()) } }.toString())
+            .putString("favOrder", favOrder().filter { it !in deadStr }.joinToString(","))
+            .apply()
+    }
 
     private fun favOrder() = Store.prefs.getString("favOrder", "")!!.split(",").filter { it.isNotEmpty() }
     /** [ids] is the order on screen; saved ids that are hidden right now (another language, signed out) are kept behind them. */

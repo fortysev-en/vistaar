@@ -77,7 +77,27 @@ export const Catalog = {
   isFav(id: string) { return favs.has(id) },
   favCount() { return favs.size },
   /** Saved channels in the viewer's own order (ones never moved keep Jio first, then free, after the arranged ones). */
-  favourites(): Channel[] { return arrange(this.playableChannels().filter((c) => favs.has(c.id)).concat(Free.shown.filter((c) => favs.has(c.id))).concat(Custom.shown.filter((c) => favs.has(c.id))), this.favOrder(), (c) => c.id) },
+  favourites(): Channel[] {
+    this.pruneDeadFavs()
+    const all = this.playableChannels().filter((c) => favs.has(c.id)).concat(Free.shown.filter((c) => favs.has(c.id))).concat(Custom.shown.filter((c) => favs.has(c.id)))
+    const seen = new Set<string>()
+    const unique = all.filter((c) => !seen.has(c.id) && seen.add(c.id))
+    return arrange(unique, this.favOrder(), (c) => c.id)
+  },
+  /** Drops favourites whose channel came from Free TV or My Playlist once that source has fully reloaded and no
+   * longer has them (the admin emptied Free TV, or the playlist was removed/switched) -- a stale favourite shouldn't
+   * outlive its own playlist. Jio favourites (no 'f'/'c' prefix) are never pruned here: playableChannels() can be
+   * legitimately empty for a moment (offline, scanning, signed out) without the plan actually dropping the channel. */
+  pruneDeadFavs() {
+    if (Free.loading || Custom.loading || !favs.size) return
+    const alive = new Set(Free.shown.map((c) => c.id).concat(Custom.shown.map((c) => c.id)))
+    const dead = Array.from(favs).filter((id) => (id[0] === 'f' || id[0] === 'c') && !alive.has(id))
+    if (!dead.length) return
+    dead.forEach((id) => favs.delete(id))
+    Store.put('favs', Array.from(favs).join(','))
+    const names = this.names(); dead.forEach((id) => delete names[id]); Store.putJson('favNames', names)
+    Store.put('favOrder', this.favOrder().filter((x) => dead.indexOf(x) < 0).join(','))
+  },
   favOrder(): string[] { return Store.str('favOrder').split(',').filter(Boolean) },
   /** [ids] is the order on screen; saved ids that are hidden right now (another language, signed out) are kept behind them. */
   saveFavOrder(ids: string[]) { Store.put('favOrder', ids.concat(this.favOrder().filter((x) => ids.indexOf(x) < 0)).join(',')) },
