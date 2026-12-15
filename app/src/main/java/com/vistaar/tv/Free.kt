@@ -56,7 +56,10 @@ object Free {
             val r = try { parse(fetch(force)) } catch (e: Exception) { null to (e.message ?: e.toString()) }
             main.post {
                 loading = false
-                if (r.first != null) { channels = r.first!!.first; cats = r.first!!.second } else error = r.second
+                // A fetch that succeeds but parses to nothing (the admin list is genuinely empty) must clear the old
+                // list -- only a thrown exception (network down, etc.) falls back to the last-known-good list.
+                if (r.first != null) { channels = r.first!!.first; cats = r.first!!.second }
+                else { channels = emptyList(); cats = emptyList(); error = r.second }
                 done()
             }
         }.start()

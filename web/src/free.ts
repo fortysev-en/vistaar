@@ -108,7 +108,10 @@ export const Free = {
     this.loading = true; this.error = ''; done()
     try {
       const p = parseM3u(await cachedText(FREE_SOURCE_URL, force))
-      if (p) { this.channels = p.channels; this.cats = p.cats } else this.error = 'The playlist had no playable channels'
+      // A fetch that succeeds but parses to nothing (the admin list is genuinely empty) must clear the old list --
+      // only a thrown exception (network down, etc.) falls back to the last-known-good list.
+      if (p) { this.channels = p.channels; this.cats = p.cats }
+      else { this.channels = []; this.cats = []; this.error = 'The playlist had no playable channels' }
     } catch (e) { this.error = (e as Error).message || 'Could not load the free channels' }
     this.loading = false; done()
   },
