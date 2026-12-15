@@ -1,0 +1,74 @@
+name: Build Desktop App (Windows & Linux)
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+jobs:
+  build-desktop:
+    name: Build (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install web dependencies
+        working-directory: web
+        run: npm ci
+
+      - name: Typecheck and test web app
+        working-directory: web
+        run: |
+          npm run typecheck
+          npm test
+
+      - name: Build web app
+        working-directory: web
+        run: npm run build
+
+      - name: Install desktop dependencies
+        working-directory: desktop
+        run: npm install
+
+      - name: Package Linux desktop app
+        if: runner.os == 'Linux'
+        working-directory: desktop
+        run: npm run dist:linux
+
+      - name: Package Windows desktop app
+        if: runner.os == 'Windows'
+        working-directory: desktop
+        run: npm run dist:win
+
+      - name: Upload Linux desktop artifacts
+        if: runner.os == 'Linux'
+        uses: actions/upload-artifact@v4
+        with:
+          name: vistaar-desktop-linux
+          path: |
+            desktop/dist-desktop/*.AppImage
+            desktop/dist-desktop/*.tar.gz
+
+      - name: Upload Windows desktop artifacts
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: vistaar-desktop-windows
+          path: |
+            desktop/dist-desktop/*.exe
+            desktop/dist-desktop/*.zip
