@@ -17,6 +17,7 @@ class PlaylistActivity : Activity(), RemoteText {
     private var url = ""
     private var busy = false
     private var caps = false
+    private val letterKeys = ArrayList<Pair<Char, TextView>>()
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
@@ -34,13 +35,19 @@ class PlaylistActivity : Activity(), RemoteText {
             if (ico != null) addView(icon(ico, 28, N.TEXT, "p"), FrameLayout.LayoutParams(px(28), px(28), Gravity.CENTER))
             else addView(txt(label!!, if (label.length > 1) 20 else 26, N.TEXT, 500, tag = "p"), FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
         }
+        // A letter key's own label flips case with Caps; built lowercase so the keyboard starts matching caps' actual (off) state.
+        fun letterKey(c: Char) = FrameLayout(this).apply {
+            focusSkin(px(14), N.SURFACE, 1.06f); setOnClickListener { type(c) }
+            val tv = txt(c.toString(), 26, N.TEXT, 500, tag = "p").also { letterKeys.add(c to it) }
+            addView(tv, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
+        }
         fun row(vararg items: Pair<View, Float>) = LinearLayout(this).apply {
             noClip(); items.forEachIndexed { i, (v, w) -> addView(v, LinearLayout.LayoutParams(0, px(64), w).apply { if (i > 0) marginStart = px(10) }) }
         }
         val keyboard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; noClip()
             "abcdefghijklmnopqrstuvwxyz0123456789".chunked(9).forEach { r ->
-                addView(row(*r.map { c -> key(c.uppercaseChar().toString(), null) { type(c) } to 1f }.toTypedArray()), LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(10) })
+                addView(row(*r.map { c -> letterKey(c) to 1f }.toTypedArray()), LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(10) })
             }
             // Full symbol set a URL (or query string) might need, not just the handful that used to be here.
             "~!@#$^*()+[]{}|;'\"<>,:/.-_?=&%".chunked(10).forEach { r ->
@@ -93,6 +100,7 @@ class PlaylistActivity : Activity(), RemoteText {
         urlText.text = url.ifEmpty { "https://" } + if (caps) "   ⇧" else ""
         urlText.setTextColor(if (url.isEmpty()) N.DIM else N.TEXT)
         removeBtn.visibility = if (Store.customPlaylistUrl.isNotEmpty()) View.VISIBLE else View.GONE
+        letterKeys.forEach { (c, tv) -> tv.text = (if (caps) c.uppercaseChar() else c).toString() }
     }
 
     private fun apply(link: String) {

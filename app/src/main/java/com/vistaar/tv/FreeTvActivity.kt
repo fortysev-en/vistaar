@@ -30,7 +30,7 @@ open class FreeTvActivity : Activity() {
     protected open val orderKey: String? = "free"
     /** Name shown for this screen's non-Jio channels, and what no-channel/loading messages call them. */
     protected open val poolLabel = "Free TV"
-    protected open val poolNote = "A free stream from the community iptv-org playlist. Availability varies, and some channels may be offline."
+    protected open val poolNote = "A free stream from the curated Free TV list. Availability varies, and some channels may be offline."
     protected open fun poolLoading() = Free.loading
     protected open fun poolError() = Free.error
     /** Shown instead of "No channels found" when there's a more useful thing to say (My Playlist with nothing set yet). */

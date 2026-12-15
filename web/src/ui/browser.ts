@@ -177,7 +177,7 @@ export function browserScreen(kind: Kind, params?: { focusId?: string }): Screen
     pSub.textContent = Catalog.label(ch) + ' · ' + Catalog.numberOf(ch)
     pTitle.textContent = Catalog.label(ch)
     pMeta.textContent = ch.url ? (kind === 'hd' ? 'Free TV' : kind === 'custom' ? 'My Playlist' : Free.catName(ch.lang)) + (ch.hd ? ' · HD' : '') + ' · a free stream, availability varies' : ''
-    pDesc.textContent = ch.url ? (kind === 'custom' ? 'A stream from your own custom playlist.' : 'A free stream from the community iptv-org playlist. Availability varies, and some channels may be offline.') : ''
+    pDesc.textContent = ch.url ? (kind === 'custom' ? 'A stream from your own custom playlist.' : 'A free stream from the curated Free TV list. Availability varies, and some channels may be offline.') : ''
     pTm.className = 'tm hide'
     if (!ch.url) Epg.load(ch.id).then((l) => {
       if (!preview || preview.id !== ch.id) return
