@@ -8,8 +8,8 @@ import { Store } from '../store'
 import { Session } from '../api'
 
 /** Bump when the disclaimer wording changes, to ask everyone again. */
-export const DISCLAIMER_VERSION = 1
-export const DISCLAIMER_TEXT = 'Vistaar is a media player only. It does not host, store or provide any content. Vistaar is not affiliated with any broadcaster, channel or content provider, including Jio, and does not endorse the use of illegal content sources. Free channels come from public playlists, and Jio channels appear only if you sign in with your own subscription. You are responsible for what you watch.'
+export const DISCLAIMER_VERSION = 2
+export const DISCLAIMER_TEXT = 'Vistaar is a media player only. It does not host, store or provide any content. Vistaar is not affiliated with any broadcaster, channel or content provider, including Jio, and does not endorse the use of illegal content sources. Free TV channels come from a curated list of public streams that may be updated remotely at any time, and Jio channels appear only if you sign in with your own subscription. You are responsible for what you watch.'
 
 export type Name = 'rename' | 'login' | 'language' | 'home' | 'jiotv' | 'freetv' | 'hd' | 'customtv' | 'guide' | 'favs' | 'search' | 'settings' | 'playlist' | 'player' | 'disclaimer'
 

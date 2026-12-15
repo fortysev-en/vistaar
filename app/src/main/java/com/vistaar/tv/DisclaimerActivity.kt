@@ -13,11 +13,12 @@ import android.widget.LinearLayout
  */
 class DisclaimerActivity : Activity() {
     companion object {
-        const val VERSION = 1
+        const val VERSION = 2
         const val TEXT = "Vistaar is a media player only. It does not host, store or provide any content. " +
             "Vistaar is not affiliated with any broadcaster, channel or content provider, including Jio, " +
             "and does not endorse the use of illegal content sources. " +
-            "Free channels come from public playlists, and Jio channels appear only if you sign in with your own subscription. " +
+            "Free TV channels come from a curated list of public streams that may be updated remotely at any time, " +
+            "and Jio channels appear only if you sign in with your own subscription. " +
             "You are responsible for what you watch."
     }
 
