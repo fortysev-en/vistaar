@@ -71,6 +71,10 @@ internal fun View.clipRound(r: Int) {
 
 internal fun ViewGroup.noClip() { clipChildren = false; clipToPadding = false }
 
+/** Focuses the row at [pos] once this pass's layout has placed it -- for jumping focus to a channel just
+    returned from (possibly zapped to) in the player, where the row isn't necessarily the one last focused. */
+internal fun RecyclerView.focusPosition(pos: Int) { if (pos >= 0) post { findViewHolderForAdapterPosition(pos)?.itemView?.requestFocus() } }
+
 internal val clockFmt = SimpleDateFormat("h:mm a", Locale.getDefault())
 internal fun fmt(t: Long): String = clockFmt.format(t)
 
@@ -480,6 +484,8 @@ class Header(private val a: Activity, private val current: Class<*>) {
 
     /** Call from the screen's catalogue listener. */
     fun update() {
+        if (!Api.sessionExpired) expiryShown = false
+        else if (!expiryShown) view.post { if (!a.isFinishing && Api.sessionExpired && !expiryShown) a.askSignIn() }
         status.text = if (Catalog.scanning) "Checking ${Catalog.scanned}/${Catalog.all.size}" else ""
         status.visibility = if (Catalog.scanning) View.VISIBLE else View.GONE
         refresh.animate().cancel()
@@ -492,8 +498,24 @@ class Header(private val a: Activity, private val current: Class<*>) {
 
 // ------------------------------------------------------------------ dialog
 
+/** The headers raise the sign-in prompt once; the player raises it each time a channel fails for this reason. */
+private var expiryShown = false
+
+internal fun Activity.askSignIn() {
+    expiryShown = true
+    confirm("Session expired, sign in again", "Jio ended this TV's session. Sign in again to watch your Jio channels.", "Not now", "Sign in", focusOk = true) {
+        startActivity(Intent(this, LoginActivity::class.java).putExtra("add", true))
+    }
+}
+
 /** "Exit?" confirmation. Cancel has focus, so a stray OK can't close the app. */
-internal fun Activity.confirmExit() {
+internal fun Activity.confirmExit() = confirm("Exit the app?", "You'll need to reopen it to keep watching.", "Cancel", "Exit") { finishAffinity() }
+
+/** Guards an accidental channel-change key press while watching catch-up from losing the viewer's place. */
+internal fun Activity.confirmSwitchToLive(onOk: () -> Unit) =
+    confirm("Switch to live TV?", "You'll leave this catch-up programme.", "Cancel", "Switch", onOk = onOk)
+
+private fun Activity.confirm(title: String, message: String, cancelLabel: String, okLabel: String, focusOk: Boolean = false, onOk: () -> Unit) {
     val d = Dialog(this)
     d.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
     d.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT)); d.window?.setDimAmount(0.7f)
@@ -501,17 +523,18 @@ internal fun Activity.confirmExit() {
         focusSkin(px(14), N.FILL, 1.0f); setOnClickListener { click() }
         addView(txt(label, 24, N.TEXT, 600, tag = "p"), FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
     }
-    val cancel = btn("Cancel") { d.dismiss() }
+    val cancel = btn(cancelLabel) { d.dismiss() }
+    val ok = btn(okLabel) { d.dismiss(); onOk() }
     d.setContentView(LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL; background = rr(N.SURFACE, px(24), 0x1AFFFFFF, px(1)); noClip()
         setPadding(px(48), px(44), px(48), px(40))
-        addView(txt("Exit the app?", 36, N.TEXT, 600))
-        addView(txt("You'll need to reopen it to keep watching.", 22, N.MUTED), LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(10); bottomMargin = px(32) })
+        addView(txt(title, 36, N.TEXT, 600))
+        addView(txt(message, 22, N.MUTED), LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(10); bottomMargin = px(32) })
         addView(LinearLayout(context).apply {
             noClip(); addView(cancel, LinearLayout.LayoutParams(0, px(68), 1f))
-            addView(btn("Exit") { d.dismiss(); finishAffinity() }, LinearLayout.LayoutParams(0, px(68), 1f).apply { marginStart = px(16) })
+            addView(ok, LinearLayout.LayoutParams(0, px(68), 1f).apply { marginStart = px(16) })
         })
     })
     d.window?.setLayout(px(760), ViewGroup.LayoutParams.WRAP_CONTENT)
-    d.show(); cancel.requestFocus()
+    d.show(); (if (focusOk) ok else cancel).requestFocus()
 }

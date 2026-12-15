@@ -6,7 +6,7 @@
 
 **Jio TV and free live channels on your TV, built for the remote.**
 
-[![Version](https://img.shields.io/badge/version-0.4-5aa9ff?style=flat-square)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.5-5aa9ff?style=flat-square)](CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue?style=flat-square)](LICENSE)
 [![Android TV](https://img.shields.io/badge/Android%20TV-6.0%2B-3ddc84?style=flat-square&logo=android&logoColor=white)](#android-tv--google-tv)
 [![LG webOS](https://img.shields.io/badge/LG%20webOS-5%2B%20beta-a50034?style=flat-square)](#lg-webos-beta)
@@ -20,22 +20,22 @@ Vistaar is an **unofficial, independent client**. You can use the free channels 
 
 ## Download
 
-| TV | Download (v0.4) |
+| TV | Download (v0.5) |
 |---|---|
-| **Android TV / Google TV** | **[Vistaar-0.4-debug.apk](https://github.com/fortysev-en/vistaar/raw/v0.4/releases/Vistaar-0.4-debug.apk)** |
-| **LG webOS** (Windows installer) | **[Vistaar-webOS-Installer-0.4.0.zip](https://github.com/fortysev-en/vistaar/raw/v0.4/releases/Vistaar-webOS-Installer-0.4.0.zip)** |
-| **LG webOS** (app only) | [Vistaar-webOS-0.4.0.ipk](https://github.com/fortysev-en/vistaar/raw/v0.4/releases/Vistaar-webOS-0.4.0.ipk) |
-| **Samsung Tizen** | **[Vistaar-Tizen-0.4.0.wgt](https://github.com/fortysev-en/vistaar/raw/v0.4/releases/Vistaar-Tizen-0.4.0.wgt)** |
+| **Android TV / Google TV** | **[Vistaar-0.5-debug.apk](https://github.com/fortysev-en/vistaar/raw/v0.5/releases/Vistaar-0.5-debug.apk)** |
+| **LG webOS** (Windows installer) | **[Vistaar-webOS-Installer-0.5.0.zip](https://github.com/fortysev-en/vistaar/raw/v0.5/releases/Vistaar-webOS-Installer-0.5.0.zip)** |
+| **LG webOS** (app only) | [Vistaar-webOS-0.5.0.ipk](https://github.com/fortysev-en/vistaar/raw/v0.5/releases/Vistaar-webOS-0.5.0.ipk) |
+| **Samsung Tizen** | **[Vistaar-Tizen-0.5.0-unsigned.wgt](https://github.com/fortysev-en/vistaar/raw/v0.5/releases/Vistaar-Tizen-0.5.0-unsigned.wgt)** |
 
 <details>
 <summary>SHA-256 checksums</summary>
 
 | File | SHA-256 |
 |---|---|
-| `Vistaar-0.4-debug.apk` | `AE2BC2A2D319F22EEDE729C04825B6D99E7423F57FD0E8C5C7ACC1D446D7DE45` |
-| `Vistaar-webOS-Installer-0.4.0.zip` | `3E6C89878DCAD2F928E0162FF0B24B7C62EE1583A72B1D469725A90E4EC5D3D3` |
-| `Vistaar-webOS-0.4.0.ipk` | `814A11E358F4749DFDE6BA9C6D24F68E0B7CA5182A369BE01F750DD8E4D1FE40` |
-| `Vistaar-Tizen-0.4.0.wgt` | `6453C2CBE8AA4185F443044B2F8A8633E4ED806175232612C5CD1A9EB9C4AF3B` |
+| `Vistaar-0.5-debug.apk` | `5252B8F8F2E4BF2A01E046A5C03527D57ECCDCE45A860C4B7EE7565C9C2F211F` |
+| `Vistaar-webOS-Installer-0.5.0.zip` | `DEE11FA27DF5F6EB135610A4C549D6BD8A9B31030F426101915C90C56C17AA9E` |
+| `Vistaar-webOS-0.5.0.ipk` | `5E0DDF4C6E897D4CB97A091399F3DA41F826C46EA421551FA94A102FD62137AC` |
+| `Vistaar-Tizen-0.5.0-unsigned.wgt` | `89999786933B3CB07C5B26872CA236A7A33730EBC98DA9FAF7D666CEE4FEB827` |
 
 </details>
 
@@ -47,7 +47,7 @@ Vistaar is an **unofficial, independent client**. You can use the free channels 
 2. Open it and choose **Install**. Allow *install unknown apps* if asked.
 3. Open **Vistaar** from the app list.
 
-From a computer: turn on network debugging on the TV, then run `adb connect <TV-IP>:5555` and `adb install -r Vistaar-0.4-debug.apk`. Installing over an older version keeps your sign-in and favourites. The APK is signed with the Android debug key and is not a Play Store build.
+From a computer: turn on network debugging on the TV, then run `adb connect <TV-IP>:5555` and `adb install -r Vistaar-0.5-debug.apk`. Installing over an older version keeps your sign-in and favourites. The APK is signed with the Android debug key and is not a Play Store build.
 
 ### LG webOS (beta)
 
@@ -76,7 +76,7 @@ Apps2Samsung is a separate project, not made or checked by Vistaar. Jio's encryp
 - **Free TV** from the community [iptv-org](https://github.com/iptv-org/iptv) playlist, with no sign-in. You can switch to another country or your own M3U link.
 - **Jio TV** with your own account: only the channels your plan includes, browsed by genre or language.
 - **Home made for you**: recently watched, favourites, then rows for the categories you pick.
-- **Programme guide** as a time grid, for Jio channels.
+- **Programme guide** as a time grid, for Jio channels, with catch-up: open a past programme and watch it from the start.
 - **Favourites** as large logo cards that you can reorder and rename, plus **Search** and an **HD** tab.
 - **Your layout**: hold OK to rearrange the top tabs and categories, and choose the tab the app opens on (Settings, Startup).
 - **Player** with a guide overlay, quality, audio track and aspect controls.
