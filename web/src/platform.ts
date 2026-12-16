@@ -1,6 +1,18 @@
 /** Thin platform layer: everything that differs between LG webOS, Samsung Tizen and a plain browser lives here. */
 const SERVICE = 'luna://com.vistaar.tv.webos.service/'
 const TIZEN_RELAY_PORT = 47583
+const CLOUD_RELAY_URL = 'https://oqqvqxdrhuaiyldqmlii.supabase.co/functions/v1/license-relay'
+
+/** Last-resort fallback when the on-device native relay can't be reached at all (confirmed live on Tizen 10 --
+ * see supabase/functions/license-relay). Only ever tried after the native path has already failed, so it can't
+ * change behaviour on a device where the native relay works. */
+function cloudRelay(method: string, params: unknown, timeoutMs: number): Promise<any> {
+  const ctl = new AbortController()
+  const t = setTimeout(() => ctl.abort(), timeoutMs)
+  return fetch(CLOUD_RELAY_URL, { method: 'POST', body: JSON.stringify({ ...(params as object), method: method === 'postBytes' ? 'POST' : 'GET' }), signal: ctl.signal })
+    .then((r) => r.json())
+    .finally(() => clearTimeout(t))
+}
 
 export const Platform = {
   get isWebOS(): boolean { return /Web0S|webOS/i.test(navigator.userAgent) },
@@ -17,7 +29,9 @@ export const Platform = {
    * webos/services/com.vistaar.tv.webos.service/service.js and tizen/service/index.js. Both expose the same
    * fetchBytes/postBytes contract; only the transport differs (Luna's bridge vs. a loopback HTTP call). */
   relay(method: string, params: unknown, timeoutMs = 20000): Promise<any> {
-    if (this.hasService) return this.luna(method, params, timeoutMs)
+    if (this.hasService) {
+      return this.luna(method, params, timeoutMs).catch((e) => cloudRelay(method, params, timeoutMs).then((res) => res, () => { throw e }))
+    }
     if (this.isTizen) {
       const call = () => fetch('http://127.0.0.1:' + TIZEN_RELAY_PORT + '/' + method, { method: 'POST', body: JSON.stringify(params) }).then((r) => r.json())
       // Confirmed live: a whole session where every relay call failed "Failed to fetch" because the one launch
@@ -26,7 +40,12 @@ export const Platform = {
       return call().catch(() => {
         this.launchRelayService()
         return new Promise((resolve, reject) => setTimeout(() => call().then(resolve, reject), 1500))
-      })
+      }).catch((e) =>
+        // Confirmed live on Tizen 10: the loopback service stays unreachable even after a reboot. Rather than
+        // leave the user stuck with no path at all, fall back to doing the same relay from our own server --
+        // see cloudRelay above for why this is a last resort, not the default.
+        cloudRelay(method, params, timeoutMs).then((res) => res, () => { throw e })
+      )
     }
     return Promise.reject(new Error('no relay available'))
   },
