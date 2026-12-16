@@ -6,6 +6,7 @@ import { clear, h, icon } from '../dom'
 import { focusFirst, setFocus } from '../nav/focus'
 import type { Action } from '../nav/keys'
 import { Platform } from '../platform'
+import { runDiagnostics } from '../remotelog'
 import { Store } from '../store'
 import { LANGUAGES } from '../types'
 import { VERSION } from '../version'
@@ -25,7 +26,7 @@ function genreSummary(): string {
 export function settingsScreen(p?: { cat?: number }): Screen {
   const jio = Store.loggedIn
   let current = p && p.cat ? p.cat : 0
-  let updateState = '', signOutState = '', signingOut = false
+  let updateState = '', signOutState = '', signingOut = false, diagState = ''
 
   const checked = () => { const t = Number(Store.str('okAt') || 0); return t ? new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) + ', ' + fmtTime(t) : 'never' }
   const langSummary = () => { const l = Store.langs; if (!l.length) return 'All'; const n = l.map((x) => LANGUAGES[x]).filter(Boolean).sort(); return n.length <= 2 ? n.join(', ') : n.length + ' languages' }
@@ -67,6 +68,7 @@ export function settingsScreen(p?: { cat?: number }): Screen {
     ] },
     { label: 'About', icon: 'info', intro: 'Share these details if something isn’t working.', rows: () => [
       { label: 'Debug mode', desc: 'Turn on only if asked, while reporting an issue: sends diagnostic logs so it can be looked into remotely', selected: Store.debugMode, act: () => { Store.debugMode = !Store.debugMode; render() } },
+      { label: 'Run diagnostics', desc: 'If channels won’t play, send this device’s status so it can be checked remotely', value: diagState, act: () => { diagState = 'Sending…'; render(); runDiagnostics().then((r) => { diagState = r.startsWith('failed') ? r : 'Sent · ref ' + r; render() }) } },
       { label: 'App version', value: VERSION, kind: 'info' },
       { label: 'Check for updates', desc: 'Looks for a newer Vistaar on GitHub', value: updateState, act: () => checkUpdate() },
       { label: 'Disclaimer', desc: 'What Vistaar is, and is not', act: () => App.go('disclaimer', { view: true }) },

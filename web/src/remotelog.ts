@@ -48,6 +48,37 @@ export function isBenignPlayInterrupted(msg: string): boolean {
   return /interrupted by a (new load request|call to pause)/i.test(msg)
 }
 
+/**
+ * One-shot, user-triggered health check for the native relay service (webOS's Luna service / Tizen's loopback Web
+ * Service) that license/manifest requests depend on -- the thing that was silently "not running" on every webOS
+ * session we could pull logs for. Ships unconditionally (unlike remoteLog, it doesn't wait for Debug mode) since
+ * it only runs when the user taps Settings > Run Diagnostics, so a user who can't easily get us real device logs
+ * (no devmode, can't SSH in) can still report one back. Returns a short reference the user can quote, or a
+ * 'failed: ...' string if even sending the report didn't work.
+ */
+export async function runDiagnostics(): Promise<string> {
+  const report: Record<string, unknown> = {
+    platform: Platform.name, chromium: Platform.chromium, ua: navigator.userAgent,
+    hasService: Platform.hasService, isTizen: Platform.isTizen, app: VERSION, signedIn: Store.loggedIn,
+  }
+  try {
+    // A disallowed host makes the relay answer instantly with 'host not allowed' if it's alive, with no real
+    // network call -- the same signal `ping` gives on webOS, but also works on Tizen, which has no ping method.
+    report.probe = Platform.hasService ? await Platform.luna('ping', {}, 6000)
+      : Platform.isTizen ? await Platform.relay('fetchBytes', { url: 'https://example.com' }, 6000)
+        : 'no relay on this platform'
+  } catch (e) { report.probeError = String((e as Error).message || e) }
+  const ref = session()
+  try {
+    await fetch(REST_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', apikey: ANON_KEY, Authorization: 'Bearer ' + ANON_KEY, Prefer: 'return=minimal' },
+      body: JSON.stringify({ session: ref, channel: 'diag', event: 'diagnostic_report', detail: JSON.stringify(report) }),
+    })
+  } catch (e) { return 'failed: ' + String((e as Error).message || e) }
+  return ref
+}
+
 /** Ships an uncaught error or rejection app-wide. Call once at startup. */
 export function installCrashHandler() {
   window.addEventListener('error', (e) => remoteLog('app', 'uncaught_error', `${e.message} at ${e.filename}:${e.lineno}`))
