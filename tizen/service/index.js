@@ -12,6 +12,27 @@ var url = require('url');
 
 var PORT = 47583; // arbitrary, unlikely to collide; bound to loopback only, never reachable off the TV
 
+// Confirmed live: on Tizen 10 the UI webview's fetch() to this service's loopback port fails with "Failed to
+// fetch" even after a reboot, with no way to SSH into an affected TV to see why. This reports the service's own
+// view of what happened straight to drm_logs -- a plain https POST, the exact same primitive the licence relay
+// itself already uses, so it doesn't depend on whatever is actually blocking the webview's fetch() in the first
+// place. Three facts this answers for free: did the service script even get executed, did its own listen() call
+// succeed or throw, and did any request from the webview ever actually arrive here.
+var DRM_LOGS_HOST = 'oqqvqxdrhuaiyldqmlii.supabase.co';
+var ANON_KEY = 'sb_publishable_id0B76Ldi9Gs5oMLjRO1Xg_tzYCUG5p';
+function reportServiceEvent(event, detail) {
+  try {
+    var body = JSON.stringify({ session: 'tizen-service', channel: 'tizen-service', event: event, detail: String(detail || '') });
+    var req = https.request({
+      hostname: DRM_LOGS_HOST, path: '/rest/v1/drm_logs', method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Content-Length': body.length, apikey: ANON_KEY, Authorization: 'Bearer ' + ANON_KEY, Prefer: 'return=minimal' },
+    }, function (res) { res.on('data', function () {}); });
+    req.on('error', function () { /* best-effort, nothing else to do if even this fails */ });
+    req.end(body);
+  } catch (e) { /* best-effort */ }
+}
+reportServiceEvent('service_script_loaded', 'index.js started executing');
+
 // Not an open proxy: Jio's own hosts, plus videograph.ai -- confirmed live as the licence server some channels
 // (e.g. Movies Now HD) use instead of Jio's own, a DRM vendor Jio itself routes through, not an arbitrary host.
 function allowed(host) { return /(^|\.)(jio\.com|videograph\.ai)$/i.test(host || ''); }
@@ -78,9 +99,12 @@ function postBytes(payload, cb) { relay('POST', payload || {}, cb); }
 var handlers = { fetchBytes: fetchBytes, postBytes: postBytes };
 
 var server = null;
+var reportedFirstRequest = false;
 function start() {
   if (server) return;
+  reportServiceEvent('service_init', 'start() called');
   server = http.createServer(function (req, res) {
+    if (!reportedFirstRequest) { reportedFirstRequest = true; reportServiceEvent('service_request', req.method + ' ' + req.url); }
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
     res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
@@ -101,6 +125,8 @@ function start() {
       handler(payload, function (out) { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(out)); });
     });
   });
+  server.on('listening', function () { reportServiceEvent('service_listening', 'bound to 127.0.0.1:' + PORT); });
+  server.on('error', function (e) { reportServiceEvent('service_listen_error', String(e && e.message)); });
   server.listen(PORT, '127.0.0.1');
 }
 
