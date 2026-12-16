@@ -177,7 +177,7 @@ export class Engine {
     // the same request over a plain Node https client with no browser CORS model, so comparing its result against
     // the browser's own failure tells us whether this is a WebKit/CORS problem or the device really can't reach
     // the CDN at all.
-    if (Platform.canRelay) {
+    if (Platform.canRelay && Store.debugMode) {
       Platform.relay('fetchBytes', { url: r.play.url }).then((res) => {
         remoteLog('player', 'probe', (ch.name || '') + ': manifest via relay -> ' + (res && res.returnValue ? 'HTTP ' + res.status + ' (' + res.length + 'b)' : (res && res.errorText)))
       }).catch((e) => { remoteLog('player', 'probe', (ch.name || '') + ': manifest via relay failed: ' + String((e as Error) && (e as Error).message || e)) })

@@ -212,11 +212,17 @@ export const Catalog = {
   },
 }
 
-/** null = the session was refused, so nothing is known about this channel. A channel is playable when the stream-URL call returns a URL. Some channels need a programme id: retry those, unless the plan refused (3012). */
+/**
+ * null = the session was refused, so nothing is known about this channel. A channel is playable when the stream-URL
+ * call returns a URL. Most channels now only answer with a real programme id -- Jio's "no eligible plan" (code 3012)
+ * on the blank probe is no proof of actual ineligibility, confirmed live on Android: it fires for entitled channels
+ * across every bouquet (Star, Sony, Colors, Discovery...) as long as programId is 0, and the retry below with the
+ * real current programme id succeeds for them. A genuinely unsubscribed channel still gets excluded, since Jio's
+ * entitlement check runs again on the retry too.
+ */
 async function probe(ch: Channel): Promise<boolean | null> {
   try { await Api.streamUrl(ch, null); return true } catch (e) {
     if (Api.authFailed(e)) return null
-    if (String((e as Error).message).indexOf('3012') >= 0) return false
     try { await Api.streamUrl(ch, await Api.nowPlaying(ch.id)); return true } catch (r) { return Api.authFailed(r) ? null : false }
   }
 }
