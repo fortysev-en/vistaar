@@ -84,6 +84,11 @@ function start() {
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
     res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
+    // Chromium's Private Network Access check (shipped ~Chrome 94, which is why this only ever broke on newer
+    // Tizen builds, never on 5.5's older Chromium): a page fetching 127.0.0.1 gets a CORS preflight the browser
+    // silently fails as "Failed to fetch" unless the response says the server allows it. Harmless to add for
+    // Chromium versions that don't check it at all.
+    res.setHeader('Access-Control-Allow-Private-Network', 'true');
     if (req.method === 'OPTIONS') { res.writeHead(204); return res.end(); }
     var name = (req.url || '').replace(/^\//, '').split('?')[0];
     var handler = handlers[name];
