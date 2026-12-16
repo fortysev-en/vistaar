@@ -30,6 +30,9 @@ Deno.serve(async (req) => {
       const lk = k.toLowerCase()
       if (lk !== 'origin' && lk !== 'host') fwdHeaders[k] = String(headers[k])
     }
+    // Same spoof as the native relay (service/index.js, tizen/service/index.js): Jio's reliance-proxy licence
+    // backend 403/450s Deno's own default User-Agent, confirmed live -- it only answers for the real Jio app's UA.
+    fwdHeaders['User-Agent'] = 'plaYtv/7.1.8 (Linux;Android 11) ExoPlayerLib/1.3.1'
     const body = base64 ? Uint8Array.from(atob(base64), (c) => c.charCodeAt(0)) : undefined
     const res = await fetch(target, { method: method === 'POST' || body ? 'POST' : 'GET', headers: fwdHeaders, body })
     const buf = new Uint8Array(await res.arrayBuffer())
