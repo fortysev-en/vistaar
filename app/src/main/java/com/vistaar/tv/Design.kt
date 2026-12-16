@@ -22,8 +22,9 @@ import android.os.Looper
 import android.util.LruCache
 import android.view.View
 import android.widget.ImageView
-import okhttp3.OkHttpClient
+import okhttp3.Cache
 import okhttp3.Request
+import java.io.File
 import java.util.concurrent.Executors
 
 /** Shared look: frosted "glass" surfaces over a soft aurora background, tvOS-style focus. */
@@ -147,7 +148,17 @@ object Images {
         override fun sizeOf(k: String, v: Bitmap) = v.byteCount
     }
     private val pool = Executors.newFixedThreadPool(3)
-    private val http = OkHttpClient()
+    // Logos rarely change, but a TV is rarely force-closed either -- it gets power-cycled, which drops the
+    // in-memory [cache] above but not a disk cache, so this survives it. The network interceptor stamps a 7-day
+    // Cache-Control onto every response so OkHttp's disk cache applies regardless of what the logo CDN itself
+    // sends (many don't set caching headers at all). Lazy: Store.init() runs before the first image load, but not
+    // before this object's own construction.
+    private val http by lazy {
+        Api.http.newBuilder()
+            .cache(Cache(File(Store.appContext.cacheDir, "images"), 25L * 1024 * 1024))
+            .addNetworkInterceptor { chain -> chain.proceed(chain.request()).newBuilder().header("Cache-Control", "public, max-age=${7 * 24 * 3600}").build() }
+            .build()
+    }
     private val main = Handler(Looper.getMainLooper())
 
     fun load(view: ImageView, url: String?, done: (Boolean) -> Unit = {}) {

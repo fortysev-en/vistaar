@@ -2,7 +2,6 @@ package com.vistaar.tv
 
 import android.os.Build
 import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
@@ -17,7 +16,7 @@ object RemoteLog {
     private const val REST_URL = "https://oqqvqxdrhuaiyldqmlii.supabase.co/rest/v1/drm_logs"
     private const val ANON_KEY = "sb_publishable_id0B76Ldi9Gs5oMLjRO1Xg_tzYCUG5p"
     private val JSON = "application/json".toMediaType()
-    private val http = OkHttpClient.Builder().connectTimeout(5, TimeUnit.SECONDS).writeTimeout(5, TimeUnit.SECONDS).build()
+    private val http = Api.http.newBuilder().connectTimeout(5, TimeUnit.SECONDS).writeTimeout(5, TimeUnit.SECONDS).build()
     private val pool = Executors.newSingleThreadExecutor()
     private val session = System.currentTimeMillis().toString(36) + (1..6).map { ('a'..'z').random() }.joinToString("")
 

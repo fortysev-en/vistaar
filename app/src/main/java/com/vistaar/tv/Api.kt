@@ -46,7 +46,9 @@ object Api {
     private const val TOKENS = "https://auth.media.jio.com/tokenservice/apis/"
     private val JSON = "application/json".toMediaType()
 
-    private val http = OkHttpClient.Builder()
+    // internal, not private: Design.kt (Images) and RemoteLog.kt derive their own client from this one via
+    // newBuilder() so all three share one connection pool and dispatcher thread pool instead of running their own.
+    internal val http = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS).build()
 
     private fun call(req: Request): Pair<Int, String> =

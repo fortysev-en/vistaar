@@ -62,11 +62,21 @@ object Catalog {
     fun visible(c: Channel): Boolean { val l = Store.langs; return l.isEmpty() || c.lang !in LANGUAGES || c.lang in l }
     fun isFav(id: Long) = id in favs
 
+    // These four mirror the same pattern: a pref string parsed on every call (isBad()/label() etc. run on every row
+    // render and every player error-retry), reparsed only when the backing pref string actually changed instead.
+    private var badRaw: String? = null; private var badParsed: Map<Long, Long> = emptyMap()
     /** Channels that listed fine but failed to play twice in a row; remembered for 6 hours, then tried again. */
-    private fun bad(): Map<Long, Long> = Store.prefs.getString("bad", "")!!.split(",").mapNotNull { e ->
-        val p = e.split(":"); val id = p.getOrNull(0)?.toLongOrNull(); val t = p.getOrNull(1)?.toLongOrNull()
-        if (id != null && t != null && System.currentTimeMillis() - t < CACHE_MS) id to t else null
-    }.toMap()
+    private fun bad(): Map<Long, Long> {
+        val raw = Store.prefs.getString("bad", "")!!
+        if (raw != badRaw) {
+            badRaw = raw
+            badParsed = raw.split(",").mapNotNull { e ->
+                val p = e.split(":"); val id = p.getOrNull(0)?.toLongOrNull(); val t = p.getOrNull(1)?.toLongOrNull()
+                if (id != null && t != null) id to t else null
+            }.toMap()
+        }
+        return badParsed.filterValues { System.currentTimeMillis() - it < CACHE_MS } // freshness still checked every call
+    }
     fun isBad(id: Long) = id in bad()
     private fun saveBad(m: Map<Long, Long>) = Store.prefs.edit().putString("bad", m.entries.joinToString(",") { "${it.key}:${it.value}" }).apply()
     fun markBad(id: Long) = saveBad(bad() + (id to System.currentTimeMillis()))
@@ -95,15 +105,25 @@ object Catalog {
             .apply()
     }
 
-    private fun favOrder() = Store.prefs.getString("favOrder", "")!!.split(",").filter { it.isNotEmpty() }
+    private var favOrderRaw: String? = null; private var favOrderParsed: List<String> = emptyList()
+    private fun favOrder(): List<String> {
+        val raw = Store.prefs.getString("favOrder", "")!!
+        if (raw != favOrderRaw) { favOrderRaw = raw; favOrderParsed = raw.split(",").filter { it.isNotEmpty() } }
+        return favOrderParsed
+    }
     /** [ids] is the order on screen; saved ids that are hidden right now (another language, signed out) are kept behind them. */
     fun saveFavOrder(ids: List<Long>) {
         val shown = ids.map { it.toString() }
         Store.prefs.edit().putString("favOrder", (shown + favOrder().filter { it !in shown }).joinToString(",")).apply()
     }
 
+    private var namesRaw: String? = null; private var namesParsed = org.json.JSONObject()
     /** Names the viewer gave to favourites; shown everywhere in place of the channel's own name. */
-    private fun names(): org.json.JSONObject = try { org.json.JSONObject(Store.prefs.getString("favNames", "{}")!!) } catch (e: Exception) { org.json.JSONObject() }
+    private fun names(): org.json.JSONObject {
+        val raw = Store.prefs.getString("favNames", "{}")!!
+        if (raw != namesRaw) { namesRaw = raw; namesParsed = try { org.json.JSONObject(raw) } catch (e: Exception) { org.json.JSONObject() } }
+        return namesParsed
+    }
     fun label(ch: Channel): String = if (ch.id !in favs) ch.name else names().optString(ch.id.toString()).ifEmpty { ch.name }
     /** A blank [name], or the channel's own, goes back to the original. */
     fun rename(ch: Channel, name: String) {
@@ -124,8 +144,13 @@ object Catalog {
 
     fun favCount() = favs.size
 
+    private var recentRaw: String? = null; private var recentParsed: List<Long> = emptyList()
     /** Most recently watched channel ids, newest first (UI convenience; playback logic doesn't use it). */
-    private fun recentIds() = Store.prefs.getString("recent", "")!!.split(",").mapNotNull { it.toLongOrNull() }
+    private fun recentIds(): List<Long> {
+        val raw = Store.prefs.getString("recent", "")!!
+        if (raw != recentRaw) { recentRaw = raw; recentParsed = raw.split(",").mapNotNull { it.toLongOrNull() } }
+        return recentParsed
+    }
     fun pushRecent(id: Long) {
         val l = (listOf(id) + recentIds().filter { it != id }).take(12)
         Store.prefs.edit().putString("recent", l.joinToString(",")).apply()
