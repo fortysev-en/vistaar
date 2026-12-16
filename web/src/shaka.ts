@@ -83,7 +83,11 @@ export function createLicenseRelayPlugin(deps: LicenseRelayDeps) {
     const body = request.body as ArrayBuffer
     const promise = deps.relay(realUrl, licenseHeaders(deps.headers()), deps.bufToB64(body)).then((res) => {
       if (!res.returnValue || res.status < 200 || res.status > 299 || !res.base64) {
-        throw new Error('licence HTTP ' + (res.status || res.errorText))
+        // The relay already has Jio's own rejection body (e.g. a {code,message} JSON, same shape as the 3012
+        // "no eligible plan" case elsewhere) -- decoding it here turns a bare status code into the real reason.
+        let bodyText = ''
+        if (res.base64) { try { bodyText = ' ' + new TextDecoder().decode(deps.b64ToBuf(res.base64)).slice(0, 200) } catch { /* not text */ } }
+        throw new Error('licence HTTP ' + (res.status || res.errorText) + bodyText)
       }
       return { data: deps.b64ToBuf(res.base64), headers: {}, uri, originalUri: uri, status: res.status }
     })
