@@ -412,7 +412,10 @@ class PlayerActivity : Activity() {
 
     private fun cycleAspect() { mode = (mode + 1) % modes.size; pv.resizeMode = modes[mode].first; updateLabels(); bump() }
 
-    private fun toggleFav() { Catalog.toggleFav(channels[index].id); updateLabels(); bump() }
+    private fun toggleFav() {
+        Catalog.toggleFav(channels[index].id); updateLabels(); bump()
+        favIcon.pop(); favToast(Catalog.isFav(channels[index].id))
+    }
 
     private inner class PanelAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
         override fun getItemCount() = panelItems.size
