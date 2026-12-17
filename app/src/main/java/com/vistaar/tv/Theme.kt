@@ -95,12 +95,14 @@ internal fun View.favPulse(fav: Boolean) {
  * alone is easy for an older viewer sitting across the room to miss; a word at the bottom of the screen isn't. */
 internal fun Activity.favToast(fav: Boolean) {
     val root = findViewById<ViewGroup>(android.R.id.content)
+    // Inverted, same as the app's own focus skin (white fill, dark ink text, accent dialled down for contrast):
+    // stands out against the dark ground far more than another dark-glass panel would.
     val card = LinearLayout(this).apply {
-        gravity = Gravity.CENTER_VERTICAL; background = rr(N.GLASS, px(32), N.HAIR + 0x04000000, px(1))
+        gravity = Gravity.CENTER_VERTICAL; background = rr(N.TEXT, px(32))
         setPadding(px(30), px(20), px(36), px(20))
-        addView(icon(if (fav) R.drawable.ic_star else R.drawable.ic_star_outline, 32, if (fav) N.ACCENT else N.TEXT),
+        addView(icon(if (fav) R.drawable.ic_star else R.drawable.ic_star_outline, 32, if (fav) N.ACCENT_DK else N.INK),
             LinearLayout.LayoutParams(px(32), px(32)))
-        addView(txt(if (fav) "Added to Favourites" else "Removed from Favourites", 26, N.TEXT, 600),
+        addView(txt(if (fav) "Added to Favourites" else "Removed from Favourites", 26, N.INK, 600),
             LinearLayout.LayoutParams(-2, -2).apply { marginStart = px(18) })
     }
     val wrap = FrameLayout(this).apply {
