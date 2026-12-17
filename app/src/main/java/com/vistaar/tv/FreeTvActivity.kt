@@ -264,7 +264,7 @@ open class FreeTvActivity : Activity() {
             (v[2] as TextView).text = Catalog.label(ch); (v[3] as TextView).text = langName(ch.lang) + if (ch.hd) " · HD" else ""
             (v[4] as View).visibility = if (Catalog.isFav(ch.id)) View.VISIBLE else View.GONE
             row.setOnClickListener { play(ch) }
-            row.setOnLongClickListener { Catalog.toggleFav(ch.id); (v[4] as View).favPulse(Catalog.isFav(ch.id)); true }
+            row.setOnLongClickListener { Catalog.toggleFav(ch.id); val fav = Catalog.isFav(ch.id); (v[4] as View).favPulse(fav); favToast(fav); true }
             row.setOnKeyListener { _, code, e -> chKey(code, e, h.bindingAdapterPosition) }
         }
     }

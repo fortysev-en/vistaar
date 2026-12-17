@@ -91,6 +91,28 @@ internal fun View.favPulse(fav: Boolean) {
     }
 }
 
+/** A short on-brand confirmation pill (icon + words), the way Netflix/Prime confirm "Added to My List" -- a star
+ * alone is easy for an older viewer sitting across the room to miss; a word at the bottom of the screen isn't. */
+internal fun Activity.favToast(fav: Boolean) {
+    val root = findViewById<ViewGroup>(android.R.id.content)
+    val card = LinearLayout(this).apply {
+        gravity = Gravity.CENTER_VERTICAL; background = rr(N.GLASS, px(32), N.HAIR + 0x04000000, px(1))
+        setPadding(px(30), px(20), px(36), px(20))
+        addView(icon(if (fav) R.drawable.ic_star else R.drawable.ic_star_outline, 32, if (fav) N.ACCENT else N.TEXT),
+            LinearLayout.LayoutParams(px(32), px(32)))
+        addView(txt(if (fav) "Added to Favourites" else "Removed from Favourites", 26, N.TEXT, 600),
+            LinearLayout.LayoutParams(-2, -2).apply { marginStart = px(18) })
+    }
+    val wrap = FrameLayout(this).apply {
+        noClip(); alpha = 0f; translationY = px(24).toFloat()
+        addView(card, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = px(96) })
+    }
+    root.addView(wrap, FrameLayout.LayoutParams(-1, -1))
+    wrap.animate().alpha(1f).translationY(0f).setDuration(180).withEndAction {
+        wrap.postDelayed({ wrap.animate().alpha(0f).translationY(-px(14).toFloat()).setDuration(220).withEndAction { root.removeView(wrap) }.start() }, 1300)
+    }.start()
+}
+
 // ------------------------------------------------------------------ focus
 
 /** Idle fill, white fill with dark text when focused, slight zoom: the focus state for buttons and rows. */
