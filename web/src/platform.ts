@@ -14,6 +14,37 @@ function cloudRelay(method: string, params: unknown, timeoutMs: number): Promise
     .finally(() => clearTimeout(t))
 }
 
+/** Confirmed live on two unrelated Tizen 9/10 homebrew projects (SushyDev/tizen-youtube#101,
+ * reisxd/TizenBrew#247): tizen.application.launchAppControl's success callback fires, but the Web Service it
+ * launches never actually becomes reachable -- which matches exactly what we see (service_script_loaded never
+ * logged at all). Both found the newer `wrt:service` module's Service.start() actually brings it up on 9/10,
+ * where the legacy launch API doesn't. It isn't a resolvable import specifier for our bundler, so it's loaded via
+ * an injected <script type="module"> tag, the same trick those projects use. */
+function loadWrtService(): Promise<unknown> {
+  const w = window as unknown as { vistaarWrtService?: unknown }
+  if (w.vistaarWrtService) return Promise.resolve(w.vistaarWrtService)
+  return new Promise((resolve) => {
+    let done = false
+    const finish = () => { if (done) return; done = true; window.removeEventListener('vistaar-wrt-service', finish); resolve(w.vistaarWrtService) }
+    window.addEventListener('vistaar-wrt-service', finish)
+    setTimeout(finish, 3000)
+    try {
+      const s = document.createElement('script')
+      s.type = 'module'
+      s.text = "import { Service } from 'wrt:service'; window.vistaarWrtService = Service; window.dispatchEvent(new Event('vistaar-wrt-service'))"
+      s.onerror = finish
+      document.body.appendChild(s)
+    } catch { finish() }
+  })
+}
+
+function tizenPlatformMajor(): number {
+  try {
+    const t = (window as unknown as { tizen: any }).tizen
+    return parseInt(t.systeminfo.getCapability('http://tizen.org/feature/platform.version'), 10) || 0
+  } catch { return 0 }
+}
+
 function b64ToBuf(b64: string): ArrayBuffer {
   const bin = atob(b64); const buf = new Uint8Array(bin.length)
   for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i)
@@ -68,13 +99,16 @@ export const Platform = {
     }
     if (this.isTizen) {
       const call = () => fetch('http://127.0.0.1:' + TIZEN_RELAY_PORT + '/' + method, { method: 'POST', body: JSON.stringify(params) }).then((r) => r.json())
-      // Confirmed live: a whole session where every relay call failed "Failed to fetch" because the one launch
-      // attempt in init() silently missed -- Tizen gives no event for "the service is now listening", so retry
-      // the launch and the call once, with a short wait for it to actually come up, before giving up.
-      return call().catch(() => {
-        this.launchRelayService()
-        return new Promise((resolve, reject) => setTimeout(() => call().then(resolve, reject), 1500))
-      }).catch(() =>
+      // Confirmed live on Tizen 9/10 (see launchRelayService): the service can take several seconds to actually
+      // start answering even once launched, so poll for it instead of trying once after a short fixed wait.
+      const pollAfterLaunch = (triesLeft: number): Promise<any> =>
+        call().catch((e) => {
+          if (triesLeft <= 0) throw e
+          return new Promise((resolve) => setTimeout(resolve, 500)).then(() => pollAfterLaunch(triesLeft - 1))
+        })
+      return call().catch(() =>
+        this.launchRelayService().catch(() => {}).then(() => pollAfterLaunch(10))
+      ).catch(() =>
         // Confirmed live on Tizen 10: the loopback service stays unreachable even after a reboot. Before falling
         // all the way back to our own server (which can't be on the TV's own Indian/Jio network), try the request
         // directly from the device itself -- see directRelay above for why that's worth a shot here.
@@ -110,14 +144,23 @@ export const Platform = {
   /** Starts the licence-relay Web Service (tizen/service/index.js) -- it isn't launched automatically alongside
    * the UI app, unlike webOS's Luna services, and Tizen gives no event for "it's listening now". Called once from
    * init() and again from relay() if a call to it fails, since the first launch can silently miss. */
-  launchRelayService() {
+  launchRelayService(): Promise<void> {
     const t = (window as any).tizen
-    try {
-      if (t && t.application) {
-        const pkg = t.application.getCurrentApplication().appInfo.packageId
-        t.application.launchAppControl(new t.ApplicationControl('http://tizen.org/appcontrol/operation/service'), pkg + '.LicenseRelay', null, null, null)
-      }
-    } catch { /* not available on this model */ }
+    if (!t || !t.application) return Promise.resolve()
+    let serviceId: string
+    try { serviceId = t.application.getCurrentApplication().appInfo.packageId + '.LicenseRelay' } catch { return Promise.resolve() }
+    const legacyLaunch = () => { try { t.application.launchAppControl(new t.ApplicationControl('http://tizen.org/appcontrol/operation/service'), serviceId, null, null, null) } catch { /* not available on this model */ } }
+    if (tizenPlatformMajor() < 9) { legacyLaunch(); return Promise.resolve() }
+    // Tizen 9+: see loadWrtService above for why the legacy call alone isn't enough here.
+    return loadWrtService().then((Service) => {
+      if (typeof Service !== 'function') throw new Error('wrt:service unavailable')
+      const started = new (Service as new (id: string) => { start(): unknown })(serviceId).start()
+      return started && typeof (started as Promise<unknown>).then === 'function' ? (started as Promise<unknown>).then(() => {}) : Promise.resolve()
+    }).catch(() => {
+      // wrt:service itself can fail on some builds (confirmed: andrearicci93/vetro#427, a Tizen 6 set) -- the
+      // legacy call is cheap enough to also fire as a fallback rather than being the only attempt on 9+.
+      legacyLaunch()
+    })
   },
 
   /** Leave the app (Home screen back / Exit). */
