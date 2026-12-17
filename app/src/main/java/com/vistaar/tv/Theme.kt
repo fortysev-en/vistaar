@@ -80,6 +80,13 @@ internal fun fmt(t: Long): String = clockFmt.format(t)
 
 internal fun langName(id: Int) = if (id < 0) Free.catName(id) else LANGUAGES[id] ?: "Other"
 
+/** A quick scale bounce, for a view that stays visible either way (the hero's single favourite icon just swaps
+ * between outline/filled) and so can't use [favPulse]'s show/hide animation. */
+internal fun View.pop() {
+    animate().cancel(); scaleX = 0.7f; scaleY = 0.7f
+    animate().scaleX(1.15f).scaleY(1.15f).setDuration(120).withEndAction { animate().scaleX(1f).scaleY(1f).setDuration(100).start() }.start()
+}
+
 /** A noticeable pop + fade when a favourite star is toggled, instead of just flipping visibility. */
 internal fun View.favPulse(fav: Boolean) {
     animate().cancel()

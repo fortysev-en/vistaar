@@ -87,7 +87,7 @@ class HomeActivity : Activity() {
         val favBtn = FrameLayout(this).apply {
             focusSkin(px(34), N.FILL, 1.06f); contentDescription = "Toggle favourite"
             addView(favIcon, FrameLayout.LayoutParams(px(28), px(28), Gravity.CENTER))
-            setOnClickListener { heroCh?.let { Catalog.toggleFav(it.id); bindFav(it); refreshRows(true) } }
+            setOnClickListener { heroCh?.let { Catalog.toggleFav(it.id); bindFav(it); favIcon.pop(); favToast(Catalog.isFav(it.id)); refreshRows(true) } }
         }
         hero = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; noClip()
@@ -130,7 +130,7 @@ class HomeActivity : Activity() {
         // ---- rows
         fun section(tiles: Boolean): Section {
             lateinit var sec: Section
-            val adapter = StripAdapter(this, tiles, { play(it, sec) }, { Catalog.toggleFav(it.id); refreshRows(true) })
+            val adapter = StripAdapter(this, tiles, { play(it, sec) }, { Catalog.toggleFav(it.id); favToast(Catalog.isFav(it.id)); refreshRows(true) })
             val title = txt("", 30, N.TEXT, 600)
             val stripView = strip(adapter, if (tiles) 250 else 262)
             val box = LinearLayout(this).apply {
