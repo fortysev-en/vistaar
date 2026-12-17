@@ -46,13 +46,6 @@ internal fun Context.glass(radiusDp: Int, dark: Boolean = false) = StateListDraw
                            else shape(0x2EFFFFFF, 0x14FFFFFF, 0x33FFFFFF, 1))
 }
 
-/** Gentle zoom on focus, like tvOS. */
-internal fun View.zoomOnFocus(scale: Float = 1.08f) {
-    setOnFocusChangeListener { v, f ->
-        v.animate().scaleX(if (f) scale else 1f).scaleY(if (f) scale else 1f).translationZ(if (f) 16f else 0f).setStartDelay(0).setDuration(140).start()
-    }
-}
-
 /** Static, cheap background: three coloured radial glows on near-black. */
 class AuroraView(c: Context) : View(c) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)

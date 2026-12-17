@@ -1,5 +1,6 @@
 package com.vistaar.tv
 
+import android.animation.ValueAnimator
 import android.app.Activity
 import android.app.Dialog
 import android.content.Context
@@ -27,6 +28,8 @@ import android.widget.LinearLayout
 import android.widget.TextClock
 import android.widget.TextView
 import android.view.KeyEvent
+import android.view.animation.LinearInterpolator
+import android.view.animation.PathInterpolator
 import androidx.recyclerview.widget.RecyclerView
 import java.text.SimpleDateFormat
 import java.util.Locale
@@ -42,6 +45,11 @@ object N {
     val ACCENT = 0xFF5AA9FF.toInt(); val ACCENT_DK = 0xFF1A64C8.toInt(); val LIVE = 0xFFE5262F.toInt()
     val GLASS = 0x9E16191F.toInt(); val HAIR = 0x14FFFFFF; val SEL = 0x29FFFFFF; val FILL = 0x24FFFFFF
 }
+
+/** Fast ease-out for UI feedback (starts moving immediately, settles gently) -- the ViewPropertyAnimator default,
+ * AccelerateDecelerateInterpolator, is ease-IN-out: it delays the start of the one animation every single d-pad
+ * move triggers. Reused everywhere a view enters, focuses, or confirms, instead of leaving each call on the default. */
+internal val EASE_OUT = PathInterpolator(0.2f, 0f, 0f, 1f)
 
 internal fun Context.px(v: Int): Int = (v * resources.displayMetrics.widthPixels / 1920f).toInt()
 
@@ -84,7 +92,8 @@ internal fun langName(id: Int) = if (id < 0) Free.catName(id) else LANGUAGES[id]
  * between outline/filled) and so can't use [favPulse]'s show/hide animation. */
 internal fun View.pop() {
     animate().cancel(); scaleX = 0.7f; scaleY = 0.7f
-    animate().scaleX(1.15f).scaleY(1.15f).setDuration(120).withEndAction { animate().scaleX(1f).scaleY(1f).setDuration(100).start() }.start()
+    animate().scaleX(1.15f).scaleY(1.15f).setDuration(120).setInterpolator(EASE_OUT)
+        .withEndAction { animate().scaleX(1f).scaleY(1f).setDuration(100).setInterpolator(EASE_OUT).start() }.start()
 }
 
 /** An iOS-style on/off switch: a pill track that tints accent when on, with a white knob that slides to the
@@ -110,9 +119,11 @@ internal fun View.favPulse(fav: Boolean) {
     animate().cancel()
     if (fav) {
         visibility = View.VISIBLE; alpha = 0f; scaleX = 0.3f; scaleY = 0.3f
-        animate().alpha(1f).scaleX(1.35f).scaleY(1.35f).setDuration(140).withEndAction { animate().scaleX(1f).scaleY(1f).setDuration(120).start() }.start()
+        animate().alpha(1f).scaleX(1.35f).scaleY(1.35f).setDuration(140).setInterpolator(EASE_OUT)
+            .withEndAction { animate().scaleX(1f).scaleY(1f).setDuration(120).setInterpolator(EASE_OUT).start() }.start()
     } else {
-        animate().scaleX(0.3f).scaleY(0.3f).alpha(0f).setDuration(140).withEndAction { visibility = View.GONE; alpha = 1f; scaleX = 1f; scaleY = 1f }.start()
+        animate().scaleX(0.3f).scaleY(0.3f).alpha(0f).setDuration(140).setInterpolator(EASE_OUT)
+            .withEndAction { visibility = View.GONE; alpha = 1f; scaleX = 1f; scaleY = 1f }.start()
     }
 }
 
@@ -133,8 +144,8 @@ internal fun Activity.toastPill(text: String, iconRes: Int? = null, iconColor: I
         addView(card, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = px(96) })
     }
     root.addView(wrap, FrameLayout.LayoutParams(-1, -1))
-    wrap.animate().alpha(1f).translationY(0f).setDuration(180).withEndAction {
-        wrap.postDelayed({ wrap.animate().alpha(0f).translationY(-px(14).toFloat()).setDuration(220).withEndAction { root.removeView(wrap) }.start() }, 1300)
+    wrap.animate().alpha(1f).translationY(0f).setDuration(180).setInterpolator(EASE_OUT).withEndAction {
+        wrap.postDelayed({ wrap.animate().alpha(0f).translationY(-px(14).toFloat()).setDuration(220).setInterpolator(EASE_OUT).withEndAction { root.removeView(wrap) }.start() }, 1300)
     }.start()
 }
 
@@ -143,6 +154,13 @@ internal fun Activity.favToast(fav: Boolean) =
 
 // ------------------------------------------------------------------ focus
 
+/** The shared focus-scale pop (zoom + lift), used by every focus/selection state in the app: one place to carry
+ * the easing fix instead of four near-identical copies that had each quietly inherited the wrong default. */
+internal fun View.focusScale(on: Boolean, scale: Float) {
+    animate().scaleX(if (on) scale else 1f).scaleY(if (on) scale else 1f).translationZ(if (on) 24f else 0f)
+        .setInterpolator(EASE_OUT).setStartDelay(0).setDuration(120).start()
+}
+
 /** Idle fill, white fill with dark text when focused, slight zoom: the focus state for buttons and rows. */
 internal fun View.focusSkin(radius: Int, idle: Int, scale: Float = 1.03f) {
     isFocusable = true; isClickable = true
@@ -150,7 +168,7 @@ internal fun View.focusSkin(radius: Int, idle: Int, scale: Float = 1.03f) {
     setOnFocusChangeListener { v, f ->
         v.background = rr(if (f) N.TEXT else idle, radius)
         recolor(v, f)
-        v.animate().scaleX(if (f) scale else 1f).scaleY(if (f) scale else 1f).translationZ(if (f) 24f else 0f).setStartDelay(0).setDuration(120).start()
+        v.focusScale(f, scale)
     }
 }
 
@@ -183,7 +201,7 @@ internal fun View.ringOnFocus(ctx: Context, radius: Int, scale: Float = 1.06f) {
     isFocusable = true; isClickable = true
     setOnFocusChangeListener { v, f ->
         v.background = if (f) rr(N.BG, radius + ctx.px(8), N.TEXT, ctx.px(4)) else null
-        v.animate().scaleX(if (f) scale else 1f).scaleY(if (f) scale else 1f).translationZ(if (f) 24f else 0f).setStartDelay(0).setDuration(120).start()
+        v.focusScale(f, scale)
     }
 }
 
@@ -212,7 +230,7 @@ internal fun LinearLayout.paintCat(radius: Int, on: Boolean, focused: Boolean) {
     background = rr(if (focused) N.TEXT else if (on) N.SEL else Color.TRANSPARENT, radius)
     (getChildAt(0) as TextView).setTextColor(if (focused) N.INK else if (on) N.TEXT else N.MUTED)
     (getChildAt(1) as TextView).setTextColor(if (focused) N.INK2 else N.DIM)
-    animate().scaleX(if (focused) 1.02f else 1f).scaleY(if (focused) 1.02f else 1f).translationZ(if (focused) 24f else 0f).setStartDelay(0).setDuration(120).start()
+    focusScale(focused, 1.02f)
 }
 
 // ------------------------------------------------------------------ small custom views
@@ -269,26 +287,51 @@ class ArtView(c: Context, style: Int = 0) : View(c) {
         Pal(intArrayOf(0xFF2A0D14.toInt(), 0xFF14060A.toInt()), null,
             listOf(Orb(.7f, .5f, .4f, 0xB3FF9628.toInt()), Orb(.25f, .7f, .3f, 0x80C8285A.toInt())))
     )
+    private class Layer(val base: Shader, val orbShaders: List<Triple<Shader, Float, Float>>, val orbR: List<Float>)
     private var idx = ((style % 8) + 8) % 8
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private var base: Shader? = null
-    private var orbShaders: List<Triple<Shader, Float, Float>> = emptyList()
-    private var orbR: List<Float> = emptyList()
+    private var layer: Layer? = null
+    private var prevLayer: Layer? = null
+    private var cross = 1f // 0 = fully prevLayer, 1 = fully layer
+    private var fader: ValueAnimator? = null
 
-    fun setStyle(s: Int) { val n = ((s % 8) + 8) % 8; if (n != idx) { idx = n; build(); invalidate() } }
-    override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) { build() }
+    /** Previously an instant cut; this fires on every row-browse (backdrop/preview follows focus), so the
+     * channel changing feels like one continuous scene instead of flashing between hero/preview artwork. */
+    fun setStyle(s: Int) {
+        val n = ((s % 8) + 8) % 8
+        if (n == idx) return
+        idx = n
+        if (width > 0) crossTo(build())
+    }
+    override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) { layer = build(); prevLayer = null; cross = 1f }
 
-    private fun build() {
-        if (width == 0) return
+    private fun crossTo(next: Layer) {
+        prevLayer = layer; layer = next; cross = 0f
+        fader?.cancel()
+        fader = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 180; interpolator = LinearInterpolator() // a colour crossfade wants a constant blend rate
+            addUpdateListener { cross = it.animatedValue as Float; invalidate() }
+            start()
+        }
+    }
+
+    private fun build(): Layer {
         val p = pals[idx]; val w = width.toFloat(); val h = height.toFloat()
-        base = LinearGradient(0f, 0f, 0f, h, p.colors, p.pos, Shader.TileMode.CLAMP)
-        orbR = p.orbs.map { it.r * w }
-        orbShaders = p.orbs.map { o -> Triple(RadialGradient(o.x * w, o.y * h, o.r * w, o.color, o.color and 0x00FFFFFF, Shader.TileMode.CLAMP), o.x * w, o.y * h) }
+        val base = LinearGradient(0f, 0f, 0f, h, p.colors, p.pos, Shader.TileMode.CLAMP)
+        val orbR = p.orbs.map { it.r * w }
+        val orbShaders = p.orbs.map { o -> Triple(RadialGradient(o.x * w, o.y * h, o.r * w, o.color, o.color and 0x00FFFFFF, Shader.TileMode.CLAMP), o.x * w, o.y * h) }
+        return Layer(base, orbShaders, orbR)
+    }
+
+    private fun drawLayer(canvas: Canvas, l: Layer, alpha: Int) {
+        paint.alpha = alpha
+        paint.shader = l.base; canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
+        l.orbShaders.forEachIndexed { i, (s, x, y) -> paint.shader = s; canvas.drawCircle(x, y, l.orbR[i], paint) }
     }
 
     override fun onDraw(canvas: Canvas) {
-        paint.shader = base; canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
-        orbShaders.forEachIndexed { i, (s, x, y) -> paint.shader = s; canvas.drawCircle(x, y, orbR[i], paint) }
+        if (cross < 1f) prevLayer?.let { drawLayer(canvas, it, 255) }
+        layer?.let { drawLayer(canvas, it, (cross * 255).toInt().coerceIn(0, 255)) }
     }
 }
 
@@ -546,7 +589,7 @@ class Header(private val a: Activity, private val current: Class<*>) {
         if (!Api.sessionExpired) expiryShown = false
         else if (!expiryShown) view.post { if (!a.isFinishing && Api.sessionExpired && !expiryShown) a.askSignIn() }
         refresh.animate().cancel()
-        if (Catalog.scanning) refresh.animate().rotationBy(360f).setDuration(900).withEndAction { if (Catalog.scanning) update() }.start()
+        if (Catalog.scanning) refresh.animate().rotationBy(360f).setDuration(900).setInterpolator(LinearInterpolator()).withEndAction { if (Catalog.scanning) update() }.start()
         else refresh.rotation = 0f
     }
 
