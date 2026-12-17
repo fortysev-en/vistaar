@@ -15,8 +15,11 @@ import java.util.Locale
 
 /** Settings: Library, Account, About. Every row does something real; nothing here is a placeholder. */
 class SettingsActivity : Activity() {
-    /** [selected] is set only for the rows of a one-of-many choice: it shows a tick on the chosen row instead of an arrow. */
-    private class Row(val label: String, val desc: String = "", val value: String = "", val kind: Int = 0, val destructive: Boolean = false, val selected: Boolean? = null, val act: (() -> Unit)? = null)
+    /** [selected] is set only for the rows of a one-of-many choice: it shows a tick on the chosen row instead of an arrow.
+     * [toggle] is for a standalone on/off setting: it shows an iOS-style switch instead. [togglePrev] is the value just
+     * before the switch that is about to be rendered, so it can visibly slide instead of just appearing on the new side. */
+    private class Row(val label: String, val desc: String = "", val value: String = "", val kind: Int = 0, val destructive: Boolean = false,
+                       val selected: Boolean? = null, val toggle: Boolean? = null, val togglePrev: Boolean? = null, val act: (() -> Unit)? = null)
     private class Cat(val label: String, val icon: Int, val intro: String, val rows: () -> List<Row>)
 
     private lateinit var cats: List<Cat>
@@ -29,6 +32,7 @@ class SettingsActivity : Activity() {
     private var updateState = ""
     private var signOutState = ""
     private var signingOut = false
+    private var debugModeWas = false
 
     /** Logs this TV out on Jio's side first (so it stops counting against the device limit), then clears the local sign-in. */
     private fun signOut() {
@@ -61,6 +65,7 @@ class SettingsActivity : Activity() {
         super.onCreate(b)
         Store.init(this)
         if (!Store.hasAccess) { startActivity(Intent(this, SplashActivity::class.java)); finish(); return }
+        debugModeWas = Store.debugMode
         val checked = { Store.prefs.getLong("okAt", 0).let { if (it == 0L) "never" else SimpleDateFormat("d MMM, h:mm a", Locale.getDefault()).format(it) } }
         val info = packageManager.getPackageInfo(packageName, 0)
         val jio = Store.loggedIn
@@ -85,7 +90,7 @@ class SettingsActivity : Activity() {
             Cat("Remote", R.drawable.ic_phone, "Use your phone as a remote and a keyboard.") { listOf(
                 Row("Phone remote", "Navigate and type with your phone", if (RemoteHub.running) "On" else "Off", 1) { startActivity(Intent(this, RemoteActivity::class.java)) }) },
             Cat("About", R.drawable.ic_info, "Share these details if something isn’t working.") { listOfNotNull(
-                Row("Debug mode", "Turn on only if asked, while reporting an issue: sends diagnostic logs so it can be looked into remotely", "", 1, selected = Store.debugMode) { Store.debugMode = !Store.debugMode; render() },
+                Row("Debug mode", "Turn on only if asked, while reporting an issue: sends diagnostic logs so it can be looked into remotely", "", 1, toggle = Store.debugMode, togglePrev = debugModeWas) { debugModeWas = Store.debugMode; Store.debugMode = !Store.debugMode; render() },
                 Row("App version", "", "${info.versionName} (${info.versionCode})", 2),
                 Row("Check for updates", "Looks for a newer Vistaar on GitHub", updateState, 1) { checkUpdate() },
                 Row("Disclaimer", "What Vistaar is and is not", "", 1) { startActivity(Intent(this, DisclaimerActivity::class.java).putExtra("view", true)) },
@@ -165,7 +170,8 @@ class SettingsActivity : Activity() {
                     if (r.desc.isNotEmpty()) addView(txt(r.desc, 18, N.MUTED, tag = "s"), LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(4) })
                 }, LinearLayout.LayoutParams(0, -2, 1f))
                 if (r.value.isNotEmpty()) addView(txt(r.value, if (r.kind == 2) 20 else 22, N.MUTED, mono = r.kind == 2, tag = "s"), LinearLayout.LayoutParams(-2, -2).apply { marginStart = px(24) })
-                if (r.selected != null) addView(icon(R.drawable.ic_check, 26, N.ACCENT, "a").apply { visibility = if (r.selected) View.VISIBLE else View.INVISIBLE },
+                if (r.toggle != null) addView(iosSwitch(r.toggle, r.togglePrev ?: r.toggle), LinearLayout.LayoutParams(-2, -2).apply { marginStart = px(14) })
+                else if (r.selected != null) addView(icon(R.drawable.ic_check, 26, N.ACCENT, "a").apply { visibility = if (r.selected) View.VISIBLE else View.INVISIBLE },
                     LinearLayout.LayoutParams(px(26), px(26)).apply { marginStart = px(14) })
                 else if (r.kind == 1) addView(icon(R.drawable.ic_right, 18, N.MUTED, "m"), LinearLayout.LayoutParams(px(18), px(18)).apply { marginStart = px(14) })
                 r.act?.let { a -> setOnClickListener { a() } }

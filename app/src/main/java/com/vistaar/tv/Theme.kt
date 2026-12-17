@@ -87,6 +87,21 @@ internal fun View.pop() {
     animate().scaleX(1.15f).scaleY(1.15f).setDuration(120).withEndAction { animate().scaleX(1f).scaleY(1f).setDuration(100).start() }.start()
 }
 
+/** An iOS-style on/off switch: a pill track that tints accent when on, with a white knob that slides to the
+ * side matching the value. [wasOn] is the value just before this toggle (default: no animation, i.e. settled) --
+ * since settings rows are rebuilt from scratch on every render, a fresh knob can still look like it slid by
+ * starting at the old side and animating to the new one instead of simply appearing there. */
+internal fun Context.iosSwitch(on: Boolean, wasOn: Boolean = on): FrameLayout {
+    val w = px(84); val h = px(48); val knob = px(40); val pad = (h - knob) / 2; val travel = (w - knob - 2 * pad).toFloat()
+    val handle = View(this).apply { background = rr(Color.WHITE, knob / 2); translationX = if (wasOn) travel else 0f }
+    return FrameLayout(this).apply {
+        background = rr(if (on) N.ACCENT else N.INK2, h / 2)
+        addView(handle, FrameLayout.LayoutParams(knob, knob, Gravity.CENTER_VERTICAL or Gravity.START).apply { marginStart = pad })
+        layoutParams = ViewGroup.LayoutParams(w, h)
+        if (wasOn != on) handle.animate().translationX(if (on) travel else 0f).setDuration(160).start()
+    }
+}
+
 /** A noticeable pop + fade when a favourite star is toggled, instead of just flipping visibility. */
 internal fun View.favPulse(fav: Boolean) {
     animate().cancel()
