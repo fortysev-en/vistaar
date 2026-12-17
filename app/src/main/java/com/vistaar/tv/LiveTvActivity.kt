@@ -324,7 +324,7 @@ class LiveTvActivity : Activity() {
                 Epg.now(list)?.let { pr -> (v[3] as TextView).text = pr.title; (v[4] as Bar).progress = (System.currentTimeMillis() - pr.start).toFloat() / (pr.end - pr.start).coerceAtLeast(1) }
             }
             row.setOnClickListener { play(ch) }
-            row.setOnLongClickListener { Catalog.toggleFav(ch.id); notifyItemChanged(p); true }
+            row.setOnLongClickListener { Catalog.toggleFav(ch.id); (v[5] as View).favPulse(Catalog.isFav(ch.id)); true }
             row.setOnKeyListener { _, code, e -> chKey(code, e, h.bindingAdapterPosition) }
         }
     }

@@ -80,6 +80,17 @@ internal fun fmt(t: Long): String = clockFmt.format(t)
 
 internal fun langName(id: Int) = if (id < 0) Free.catName(id) else LANGUAGES[id] ?: "Other"
 
+/** A noticeable pop + fade when a favourite star is toggled, instead of just flipping visibility. */
+internal fun View.favPulse(fav: Boolean) {
+    animate().cancel()
+    if (fav) {
+        visibility = View.VISIBLE; alpha = 0f; scaleX = 0.3f; scaleY = 0.3f
+        animate().alpha(1f).scaleX(1.35f).scaleY(1.35f).setDuration(140).withEndAction { animate().scaleX(1f).scaleY(1f).setDuration(120).start() }.start()
+    } else {
+        animate().scaleX(0.3f).scaleY(0.3f).alpha(0f).setDuration(140).withEndAction { visibility = View.GONE; alpha = 1f; scaleX = 1f; scaleY = 1f }.start()
+    }
+}
+
 // ------------------------------------------------------------------ focus
 
 /** Idle fill, white fill with dark text when focused, slight zoom: the focus state for buttons and rows. */
