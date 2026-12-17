@@ -1,6 +1,7 @@
 import { grab } from '../nav/focus'
 import { Store } from '../store'
 import { arrange } from '../arrange'
+import { h, icon } from '../dom'
 
 export { arrange }
 
@@ -12,9 +13,12 @@ export const Order = {
   resetAll() { try { Object.keys(window.localStorage).filter((k) => k.indexOf('ord.') === 0).forEach((k) => window.localStorage.removeItem(k)) } catch { /* no storage */ } },
 }
 
-export function toast(text: string) {
-  const t = document.createElement('div'); t.className = 'toast'; t.textContent = text
-  document.body.appendChild(t); window.setTimeout(() => { if (t.parentNode) t.parentNode.removeChild(t) }, 2200)
+/** A short on-brand confirmation pill, optionally with an icon (the way Netflix/Prime confirm "Added to My List"). */
+export function toast(text: string, iconName?: string, iconColor?: string) {
+  const t = h('div', { class: 'toast' }, iconName ? icon(iconName, 28, iconColor) : null, text)
+  document.body.appendChild(t)
+  requestAnimationFrame(() => t.classList.add('on'))
+  window.setTimeout(() => { t.classList.remove('on'); window.setTimeout(() => { if (t.parentNode) t.parentNode.removeChild(t) }, 220) }, 1300)
 }
 
 /**
@@ -26,7 +30,7 @@ export function beginMove(el: HTMLElement, axis: 'x' | 'y', pinned: number, move
   if (!parent) return
   const index = () => Array.prototype.indexOf.call(parent.children, el) as number
   if (index() < pinned) return
-  el.classList.add('moving'); toast('Move it, then press OK')
+  el.classList.add('moving'); toast('Move it, then press OK', 'up')
   const prev = axis === 'y' ? 'up' : 'left', next = axis === 'y' ? 'down' : 'right'
   grab((a) => {
     if (a.type === 'dir' && columns && (a.dir === 'up' || a.dir === 'down')) {

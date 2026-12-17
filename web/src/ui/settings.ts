@@ -11,11 +11,12 @@ import { Store } from '../store'
 import { LANGUAGES } from '../types'
 import { VERSION } from '../version'
 import { App, navTabs, startTab, dialog, exitDialog, type Screen } from './app'
-import { fmtTime } from './widgets'
+import { fmtTime, iosSwitch } from './widgets'
 
 /** Settings: Library, Account, About. Every row does something real. Port of SettingsActivity. */
-/** [selected] is set only for the rows of a one-of-many choice: it shows a tick on the chosen row instead of an arrow. */
-interface Row { label: string; desc?: string; value?: string; kind?: 'action' | 'info'; destructive?: boolean; selected?: boolean; act?: () => void }
+/** [selected] is set only for the rows of a one-of-many choice: it shows a tick on the chosen row instead of an arrow.
+ * [toggle] is for a plain on/off row (an iOS-style switch); [togglePrev] is its value just before this render, for the slide animation. */
+interface Row { label: string; desc?: string; value?: string; kind?: 'action' | 'info'; destructive?: boolean; selected?: boolean; toggle?: boolean; togglePrev?: boolean; act?: () => void }
 interface Cat { label: string; icon: string; intro: string; rows: () => Row[] }
 
 function genreSummary(): string {
@@ -27,6 +28,7 @@ export function settingsScreen(p?: { cat?: number }): Screen {
   const jio = Store.loggedIn
   let current = p && p.cat ? p.cat : 0
   let updateState = '', signOutState = '', signingOut = false, diagState = ''
+  let debugModeWas = Store.debugMode
 
   const checked = () => { const t = Number(Store.str('okAt') || 0); return t ? new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) + ', ' + fmtTime(t) : 'never' }
   const langSummary = () => { const l = Store.langs; if (!l.length) return 'All'; const n = l.map((x) => LANGUAGES[x]).filter(Boolean).sort(); return n.length <= 2 ? n.join(', ') : n.length + ' languages' }
@@ -67,7 +69,7 @@ export function settingsScreen(p?: { cat?: number }): Screen {
       { label: 'Exit app', desc: 'Close the app', act: () => exitDialog() },
     ] },
     { label: 'About', icon: 'info', intro: 'Share these details if something isn’t working.', rows: () => [
-      { label: 'Debug mode', desc: 'Turn on only if asked, while reporting an issue: sends diagnostic logs so it can be looked into remotely', selected: Store.debugMode, act: () => { Store.debugMode = !Store.debugMode; render() } },
+      { label: 'Debug mode', desc: 'Turn on only if asked, while reporting an issue: sends diagnostic logs so it can be looked into remotely', toggle: Store.debugMode, togglePrev: debugModeWas, act: () => { debugModeWas = Store.debugMode; Store.debugMode = !Store.debugMode; render() } },
       { label: 'Run diagnostics', desc: 'If channels won’t play, send this device’s status so it can be checked remotely', value: diagState, act: () => { diagState = 'Sending…'; render(); runDiagnostics().then((r) => { diagState = r.startsWith('failed') ? r : 'Sent · ref ' + r; render() }) } },
       { label: 'App version', value: VERSION, kind: 'info' },
       { label: 'Check for updates', desc: 'Looks for a newer Vistaar on GitHub', value: updateState, act: () => checkUpdate() },
@@ -106,7 +108,8 @@ export function settingsScreen(p?: { cat?: number }): Screen {
       rowsBox.appendChild(h('div', { class: 'srow' + (r.destructive ? ' bad' : ''), f: !info, onclick: () => r.act && r.act() },
         h('div', { class: 'l' }, h('div', { class: 'lb p' }, r.label), r.desc ? h('div', { class: 'ds s' }, r.desc) : null),
         r.value ? h('div', { class: 'v s' + (info ? ' mono' : '') }, r.value) : null,
-        r.selected !== undefined ? h('span', { class: 'tick a' + (r.selected ? '' : ' off') }, icon('check', 26))
+        r.toggle !== undefined ? iosSwitch(r.toggle, r.togglePrev)
+          : r.selected !== undefined ? h('span', { class: 'tick a' + (r.selected ? '' : ' off') }, icon('check', 26))
           : info ? null : h('span', { class: 'chev m' }, icon('right', 18))))
     })
     if (rowFocus >= 0 && rowsBox.children[rowFocus]) setFocus(rowsBox.children[rowFocus] as HTMLElement)

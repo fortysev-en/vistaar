@@ -4,7 +4,7 @@ import { focused, focusFirst, setFocus } from '../nav/focus'
 import { Store } from '../store'
 import type { Channel } from '../types'
 import { App, makeHeader, type Screen } from './app'
-import { artBg, card, fmtTime, langName, liveBadge, logoBox, progressBar } from './widgets'
+import { artBg, card, favToast, fmtTime, langName, liveBadge, logoBox, pop, progressBar } from './widgets'
 import { Free } from '../free'
 import { buildRows } from '../homerows'
 
@@ -17,7 +17,9 @@ export function homeScreen(p?: { focusId?: string | number; focusRow?: number })
   let heroCh: Channel | null = null
   let sig = ''
 
-  const backdrop = h('div', { class: 'homebg' })
+  // Two layered backdrops crossfade between hero channels instead of hard-cutting, like a Netflix/Prime hero.
+  let bgShown = h('div', { class: 'herobg on' }), bgHidden = h('div', { class: 'herobg' })
+  const setBackdrop = (css: string) => { bgHidden.style.background = css; bgHidden.classList.add('on'); bgShown.classList.remove('on');[bgShown, bgHidden] = [bgHidden, bgShown] }
   const shade1 = h('div', { class: 'homebg', style: { background: 'linear-gradient(90deg,rgba(7,8,10,.94),rgba(7,8,10,.7),rgba(7,8,10,0))' } })
   const shade2 = h('div', { class: 'homebg', style: { background: 'linear-gradient(180deg,rgba(7,8,10,.55),rgba(7,8,10,0) 25%,rgba(7,8,10,0) 60%,#07080a)' } })
   const hero = h('div', { class: 'hero' })
@@ -25,15 +27,17 @@ export function homeScreen(p?: { focusId?: string | number; focusRow?: number })
   const col = h('div', { class: 'hcol', style: { paddingTop: '0' } }, hero, rows)
   const scroll = h('div', { class: 'hscroll' }, col)
   const loading = h('div', { class: 'empty', style: { left: '96px', top: '260px', fontSize: '28px' } }, 'Loading your channels…')
-  const el = h('div', { class: 'screen' }, backdrop, shade1, shade2, scroll, loading, header.el)
+  const el = h('div', { class: 'screen' }, bgShown, bgHidden, shade1, shade2, scroll, loading, header.el)
 
   const frac = (s: number, e: number) => Math.max(0, Math.min(1, (Date.now() - s) / Math.max(1, e - s)))
   const homePool = (): Channel[] => { const p = Catalog.playableChannels(); return p.length ? p : Catalog.scanning ? [] : Catalog.freeChannels() }
-  const play = (c: Channel, rowKey?: number) => App.go('player', { id: c.id, list: 'jio', from: { name: 'home', params: { focusId: c.id, focusRow: rowKey } } })
+  // chs scopes Up/Down zap to the row the channel was opened from (its own category), instead of falling back to
+  // the whole Jio catalogue -- matching HomeActivity.play() on Android.
+  const play = (c: Channel, rowKey?: number, chs?: Channel[]) => App.go('player', { id: c.id, list: 'jio', chs, from: { name: 'home', params: { focusId: c.id, focusRow: rowKey } } })
 
   function bindHero(ch: Channel) {
     heroCh = ch
-    backdrop.style.background = artBg(ch.id)
+    setBackdrop(artBg(ch.id))
     clear(hero)
     const title = h('div', { class: 'big' }, Catalog.label(ch)), sub = h('div', { class: 'hs' }, langName(ch.lang) + (ch.hd ? ' · HD' : ''))
     const until = h('div', { class: 'until' }, liveBadge(), h('span', null, 'Live now')), desc = h('div', { class: 'hd' }), time = h('div', { class: 'ht hide' })
@@ -42,7 +46,7 @@ export function homeScreen(p?: { focusId?: string | number; focusRow?: number })
     paintFav()
     const watch = h('div', { class: 'btn', f: true, 'data-watch': true, onclick: () => play(ch) }, icon('play', 24), 'Watch Live')
     const guide = h('div', { class: 'btn', f: true, onclick: () => App.go('guide') }, icon('guide', 24), 'Guide')
-    const fav = h('div', { class: 'btn round', f: true, onclick: () => { Catalog.toggleFav(ch.id); paintFav(); sig = ''; render() } }, favIc)
+    const fav = h('div', { class: 'btn round', f: true, onclick: () => { Catalog.toggleFav(ch.id); paintFav(); pop(favIc); favToast(Catalog.isFav(ch.id)); sig = ''; render() } }, favIc)
     hero.appendChild(h('div', { class: 'who' }, logoBox(ch, 56), h('span', null, Catalog.label(ch)), h('span', { class: 'nmb' }, Catalog.numberOf(ch))))
     hero.appendChild(title); hero.appendChild(sub); hero.appendChild(until); hero.appendChild(desc); hero.appendChild(time)
     hero.appendChild(h('div', { class: 'hb' }, watch, jio ? guide : null, fav))
@@ -63,7 +67,9 @@ export function homeScreen(p?: { focusId?: string | number; focusRow?: number })
     if (!list.length) return null
     const st = h('div', { class: 'strip' })
     list.forEach((c) => {
-      const cd = card(c, c.url ? Free.catName(c.lang) : langName(c.lang), () => play(c, rowKey), () => { Catalog.toggleFav(c.id); sig = ''; render() }, tall)
+      // Letting the card's own star pop/fade finish before the row rebuilds (sig is forced below, since the
+      // Favourites/Recently-watched rows must reflect the change) -- otherwise the rebuild would cut the animation off.
+      const cd = card(c, c.url ? Free.catName(c.lang) : langName(c.lang), () => play(c, rowKey, list), () => { Catalog.toggleFav(c.id); favToast(Catalog.isFav(c.id)); window.setTimeout(() => { sig = ''; render() }, 260) }, tall)
       cd.addEventListener('vfocus', () => reveal(cd, st))
       st.appendChild(cd)
     })
@@ -95,7 +101,7 @@ export function homeScreen(p?: { focusId?: string | number; focusRow?: number })
       ['Recently watched', Catalog.recents(), false, RECENT],
       ['Your favourites', Catalog.favourites(), true, FAVS],
     ]
-    cats.forEach((r) => specs.push([r.name + '  ·  ' + r.list.length + ' channels', r.list.slice(0, 14), true, r.genre]))
+    cats.forEach((r) => specs.push([r.name + '  ·  ' + r.list.length + ' channels', r.list, true, r.genre]))
     const next = specs.map((s) => s[0] + ':' + s[1].map((c) => c.id + (Catalog.isFav(c.id) ? '*' : '')).join(',')).join('|')
     if (next === sig) return
     sig = next

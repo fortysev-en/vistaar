@@ -6,7 +6,7 @@ import { Engine, resolve } from '../playback'
 import { Store } from '../store'
 import { GENRES, type Channel, type Program } from '../types'
 import { App, makeHeader, type Name, type Screen } from './app'
-import { artBg, fmtTime, langName, liveBadge, logoBox, progressBar, VList } from './widgets'
+import { artBg, favPulse, favToast, fmtTime, langName, liveBadge, logoBox, progressBar, VList } from './widgets'
 import { Free } from '../free'
 import { Custom } from '../custom'
 
@@ -37,7 +37,13 @@ export function browserScreen(kind: Kind, params?: { focusId?: string }): Screen
     render: (ch) => rowEl(ch),
     onFocus: (ch) => showPreview(ch),
     onOpen: (ch) => play(ch),
-    onHold: (ch) => { Catalog.toggleFav(ch.id); list.refresh() },
+    onHold: (ch) => {
+      Catalog.toggleFav(ch.id)
+      const fav = Catalog.isFav(ch.id); favToast(fav)
+      const star = list.focusedRow && list.focusedRow.querySelector('.st.a')
+      if (star) favPulse(star as HTMLElement, fav)
+      window.setTimeout(() => list.refresh(), 260) // let the star's own animation play before the row rebuilds
+    },
   })
 
   // ---- preview panel

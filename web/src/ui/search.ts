@@ -6,7 +6,7 @@ import { Free } from '../free'
 import type { Channel } from '../types'
 import { App, makeHeader, type Screen } from './app'
 import { keyboard } from './keyboard'
-import { card, langName } from './widgets'
+import { card, favToast, langName } from './widgets'
 
 /** Search with an on-screen keyboard (works with a plain remote). Port of SearchActivity. */
 export function searchScreen(): Screen {
@@ -40,7 +40,7 @@ export function searchScreen(): Screen {
     heading.textContent = !q ? 'Suggested for tonight' : 'Channels  ·  ' + hits.length
     none.textContent = q && !hits.length ? (Catalog.scanning ? 'No match yet. Still checking which channels your plan includes.' : `No matches for “${query.trim()}”. Try a channel name.`) : ''
     clear(grid)
-    hits.slice(0, 30).forEach((c) => grid.appendChild(card(c, c.url ? Free.catName(c.lang) : langName(c.lang), () => open(c), () => { Catalog.toggleFav(c.id) })))
+    hits.slice(0, 30).forEach((c) => grid.appendChild(card(c, c.url ? Free.catName(c.lang) : langName(c.lang), () => open(c), () => { Catalog.toggleFav(c.id); favToast(Catalog.isFav(c.id)) })))
     ;(grid as HTMLElement).style.width = '1000px'
     clear(recentRow)
     recentQueries().forEach((r) => recentRow.appendChild(h('div', { class: 'btn small ghost', f: true, style: { marginRight: '12px', height: '52px', borderRadius: '30px' }, onclick: () => { query = r; update() } }, r)))

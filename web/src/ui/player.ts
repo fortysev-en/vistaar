@@ -6,7 +6,7 @@ import { Store } from '../store'
 import type { Channel, Program } from '../types'
 import { App, askSignIn, dialog, type Name, type Screen } from './app'
 import { Session, authFailed } from '../api'
-import { fmtTime, langName, liveBadge, logoBox, progressBar } from './widgets'
+import { favToast, fmtTime, langName, liveBadge, logoBox, pop, progressBar } from './widgets'
 
 /** Full-screen playback: info overlay, channel zapping with neighbour prefetch, quality/audio sheet, error card. Port of PlayerActivity. */
 
@@ -44,7 +44,7 @@ export function playerScreen(p: Params): Screen {
   const bar = progressBar(0)
   const timeRow = h('div', { class: 'ptime' }, tStart, bar, tEnd)
   const ctl = (ic: string, label: string | null, click: () => void) => h('div', { class: 'btn' + (label ? '' : ' round'), f: true, onclick: click }, icon(ic, 24), label)
-  const favB = ctl('starO', 'Favourite', () => { Catalog.toggleFav(channels[index].id); labels(); bump() })
+  const favB = ctl('starO', 'Favourite', () => { Catalog.toggleFav(channels[index].id); labels(); bump(); pop(star); favToast(Catalog.isFav(channels[index].id)) })
   const qualB = ctl('quality', 'Quality', () => openQuality())
   const audB = ctl('audio', 'Audio', () => openAudio())
   const aspB = ctl('aspect', 'Fit', () => { aspect = (aspect + 1) % ASPECTS.length; video.style.objectFit = ASPECTS[aspect][0]; labels(); bump() })
