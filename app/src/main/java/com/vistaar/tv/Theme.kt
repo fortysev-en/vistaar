@@ -98,19 +98,17 @@ internal fun View.favPulse(fav: Boolean) {
     }
 }
 
-/** A short on-brand confirmation pill (icon + words), the way Netflix/Prime confirm "Added to My List" -- a star
- * alone is easy for an older viewer sitting across the room to miss; a word at the bottom of the screen isn't. */
-internal fun Activity.favToast(fav: Boolean) {
+/** A short on-brand confirmation pill (optionally icon + words), the way Netflix/Prime confirm "Added to My List"
+ * -- a star alone (or a plain system Toast) is easy for an older viewer sitting across the room to miss; a clear
+ * word at the bottom of the screen isn't. Inverted, same as the app's own focus skin (white fill, dark ink text,
+ * accent dialled down for contrast): stands out against the dark ground far more than another dark panel would. */
+internal fun Activity.toastPill(text: String, iconRes: Int? = null, iconColor: Int = N.INK) {
     val root = findViewById<ViewGroup>(android.R.id.content)
-    // Inverted, same as the app's own focus skin (white fill, dark ink text, accent dialled down for contrast):
-    // stands out against the dark ground far more than another dark-glass panel would.
     val card = LinearLayout(this).apply {
         gravity = Gravity.CENTER_VERTICAL; background = rr(N.TEXT, px(32))
         setPadding(px(30), px(20), px(36), px(20))
-        addView(icon(if (fav) R.drawable.ic_star else R.drawable.ic_star_outline, 32, if (fav) N.ACCENT_DK else N.INK),
-            LinearLayout.LayoutParams(px(32), px(32)))
-        addView(txt(if (fav) "Added to Favourites" else "Removed from Favourites", 26, N.INK, 600),
-            LinearLayout.LayoutParams(-2, -2).apply { marginStart = px(18) })
+        if (iconRes != null) addView(icon(iconRes, 32, iconColor), LinearLayout.LayoutParams(px(32), px(32)).apply { marginEnd = px(18) })
+        addView(txt(text, 26, N.INK, 600))
     }
     val wrap = FrameLayout(this).apply {
         noClip(); alpha = 0f; translationY = px(24).toFloat()
@@ -121,6 +119,9 @@ internal fun Activity.favToast(fav: Boolean) {
         wrap.postDelayed({ wrap.animate().alpha(0f).translationY(-px(14).toFloat()).setDuration(220).withEndAction { root.removeView(wrap) }.start() }, 1300)
     }.start()
 }
+
+internal fun Activity.favToast(fav: Boolean) =
+    toastPill(if (fav) "Added to Favourites" else "Removed from Favourites", if (fav) R.drawable.ic_star else R.drawable.ic_star_outline, if (fav) N.ACCENT_DK else N.INK)
 
 // ------------------------------------------------------------------ focus
 

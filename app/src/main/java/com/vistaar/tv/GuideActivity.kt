@@ -14,7 +14,6 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
-import android.widget.Toast
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import java.text.SimpleDateFormat
@@ -361,7 +360,7 @@ class GuideActivity : Activity() {
                 when (action) {
                     BlockAction.LIVE -> play(ch)
                     BlockAction.CATCHUP -> playCatchup(ch, p!!)
-                    BlockAction.UNAVAILABLE -> Toast.makeText(this@GuideActivity, "Catch-up isn't available for this programme", Toast.LENGTH_SHORT).show()
+                    BlockAction.UNAVAILABLE -> toastPill("Catch-up isn't available for this programme", R.drawable.ic_info)
                     BlockAction.SELECT -> {}
                 }
             }
