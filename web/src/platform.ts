@@ -14,6 +14,40 @@ function cloudRelay(method: string, params: unknown, timeoutMs: number): Promise
     .finally(() => clearTimeout(t))
 }
 
+function b64ToBuf(b64: string): ArrayBuffer {
+  const bin = atob(b64); const buf = new Uint8Array(bin.length)
+  for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i)
+  return buf.buffer
+}
+function bufToB64(buf: ArrayBuffer): string {
+  let bin = ''; const bytes = new Uint8Array(buf)
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i])
+  return btoa(bin)
+}
+
+/** Tizen only, tried before cloudRelay: hls.js's own key fetch (fetchKeyViaXhr in playback.ts) found that plain
+ * fetch() to Jio's CDN gets silently refused on real Tizen hardware in cases where the exact same request over
+ * XMLHttpRequest goes through -- some TLS/connection-level difference, unrelated to CORS/Origin. Worth trying the
+ * same trick for the licence POST itself: if it reaches Jio, it does so from the device's own (real Indian/Jio)
+ * network, which our cloud relay structurally can't replicate. */
+function directRelay(method: string, params: unknown, timeoutMs: number): Promise<any> {
+  const p = params as { url: string; headers?: Record<string, string>; base64?: string }
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest()
+    xhr.open(method === 'postBytes' ? 'POST' : 'GET', p.url, true)
+    xhr.responseType = 'arraybuffer'
+    xhr.timeout = timeoutMs
+    for (const k of Object.keys(p.headers || {})) { try { xhr.setRequestHeader(k, (p.headers as Record<string, string>)[k]) } catch { /* disallowed by the browser */ } }
+    xhr.onload = () => {
+      const buf = xhr.response as ArrayBuffer
+      resolve({ returnValue: true, status: xhr.status, length: buf ? buf.byteLength : 0, base64: buf ? bufToB64(buf) : '' })
+    }
+    xhr.onerror = () => reject(new Error('direct XHR network error'))
+    xhr.ontimeout = () => reject(new Error('direct XHR timeout'))
+    xhr.send(method === 'postBytes' && p.base64 ? b64ToBuf(p.base64) : undefined)
+  })
+}
+
 export const Platform = {
   get isWebOS(): boolean { return /Web0S|webOS/i.test(navigator.userAgent) },
   get isTizen(): boolean { return /Tizen/i.test(navigator.userAgent) },
@@ -40,10 +74,13 @@ export const Platform = {
       return call().catch(() => {
         this.launchRelayService()
         return new Promise((resolve, reject) => setTimeout(() => call().then(resolve, reject), 1500))
-      }).catch((e) =>
-        // Confirmed live on Tizen 10: the loopback service stays unreachable even after a reboot. Rather than
-        // leave the user stuck with no path at all, fall back to doing the same relay from our own server --
-        // see cloudRelay above for why this is a last resort, not the default.
+      }).catch(() =>
+        // Confirmed live on Tizen 10: the loopback service stays unreachable even after a reboot. Before falling
+        // all the way back to our own server (which can't be on the TV's own Indian/Jio network), try the request
+        // directly from the device itself -- see directRelay above for why that's worth a shot here.
+        directRelay(method, params, timeoutMs)
+      ).catch((e) =>
+        // Last resort: see cloudRelay above for why this is never the default.
         cloudRelay(method, params, timeoutMs).then((res) => res, () => { throw e })
       )
     }
