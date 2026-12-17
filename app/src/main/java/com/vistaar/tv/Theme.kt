@@ -91,13 +91,16 @@ internal fun View.pop() {
  * side matching the value. [wasOn] is the value just before this toggle (default: no animation, i.e. settled) --
  * since settings rows are rebuilt from scratch on every render, a fresh knob can still look like it slid by
  * starting at the old side and animating to the new one instead of simply appearing there. */
+internal const val SWITCH_W = 64; internal const val SWITCH_H = 36
+
 internal fun Context.iosSwitch(on: Boolean, wasOn: Boolean = on): FrameLayout {
-    val w = px(84); val h = px(48); val knob = px(40); val pad = (h - knob) / 2; val travel = (w - knob - 2 * pad).toFloat()
+    val w = px(SWITCH_W); val h = px(SWITCH_H); val knob = px(28); val pad = (h - knob) / 2; val travel = (w - knob - 2 * pad).toFloat()
     val handle = View(this).apply { background = rr(Color.WHITE, knob / 2); translationX = if (wasOn) travel else 0f }
+    // addView(view, params) below replaces whatever layoutParams is set here -- the real size comes from the
+    // LinearLayout.LayoutParams(px(SWITCH_W), px(SWITCH_H)) the caller must pass, not from this one.
     return FrameLayout(this).apply {
         background = rr(if (on) N.ACCENT else N.INK2, h / 2)
         addView(handle, FrameLayout.LayoutParams(knob, knob, Gravity.CENTER_VERTICAL or Gravity.START).apply { marginStart = pad })
-        layoutParams = ViewGroup.LayoutParams(w, h)
         if (wasOn != on) handle.animate().translationX(if (on) travel else 0f).setDuration(160).start()
     }
 }

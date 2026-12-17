@@ -170,7 +170,7 @@ class SettingsActivity : Activity() {
                     if (r.desc.isNotEmpty()) addView(txt(r.desc, 18, N.MUTED, tag = "s"), LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(4) })
                 }, LinearLayout.LayoutParams(0, -2, 1f))
                 if (r.value.isNotEmpty()) addView(txt(r.value, if (r.kind == 2) 20 else 22, N.MUTED, mono = r.kind == 2, tag = "s"), LinearLayout.LayoutParams(-2, -2).apply { marginStart = px(24) })
-                if (r.toggle != null) addView(iosSwitch(r.toggle, r.togglePrev ?: r.toggle), LinearLayout.LayoutParams(-2, -2).apply { marginStart = px(14) })
+                if (r.toggle != null) addView(iosSwitch(r.toggle, r.togglePrev ?: r.toggle), LinearLayout.LayoutParams(px(SWITCH_W), px(SWITCH_H)).apply { marginStart = px(14) })
                 else if (r.selected != null) addView(icon(R.drawable.ic_check, 26, N.ACCENT, "a").apply { visibility = if (r.selected) View.VISIBLE else View.INVISIBLE },
                     LinearLayout.LayoutParams(px(26), px(26)).apply { marginStart = px(14) })
                 else if (r.kind == 1) addView(icon(R.drawable.ic_right, 18, N.MUTED, "m"), LinearLayout.LayoutParams(px(18), px(18)).apply { marginStart = px(14) })
