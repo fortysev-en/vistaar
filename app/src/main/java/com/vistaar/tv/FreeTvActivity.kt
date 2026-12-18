@@ -35,6 +35,10 @@ open class FreeTvActivity : Activity() {
     protected open fun poolError() = Free.error
     /** Shown instead of "No channels found" when there's a more useful thing to say (My Playlist with nothing set yet). */
     protected open fun emptyMessage(): String? = null
+    /** Only My Playlist has a programme guide of its own (the provider's XMLTV); Free TV/HD/Favourites don't. */
+    protected open val showGuide = false
+    /** True once that guide is actually available (the playlist advertised one); checked on every [refresh]. */
+    protected open fun guideReady() = false
 
     private data class Cat(val name: String?, val count: Int) // name null = all
 
@@ -50,6 +54,7 @@ open class FreeTvActivity : Activity() {
     private lateinit var pTitle: TextView
     private lateinit var pSub: TextView
     private lateinit var pNote: TextView
+    private lateinit var guideBtn: View
 
     private var cats: List<Cat> = emptyList()
     private var cat: String? = null
@@ -78,6 +83,12 @@ open class FreeTvActivity : Activity() {
             addView(txt("Watch", 22, N.TEXT, 500, tag = "p"), LinearLayout.LayoutParams(-2, -2).apply { marginStart = px(12) })
             setOnClickListener { previewCh?.let { play(it) } }
         }
+        guideBtn = LinearLayout(this).apply {
+            gravity = Gravity.CENTER; focusSkin(px(14), N.SURFACE, 1.04f); setPadding(px(28), 0, px(28), 0); visibility = View.GONE
+            addView(icon(R.drawable.ic_guide, 22, N.TEXT, "m"), LinearLayout.LayoutParams(px(22), px(22)))
+            addView(txt("Guide", 22, N.TEXT, 500, tag = "s"), LinearLayout.LayoutParams(-2, -2).apply { marginStart = px(12) })
+            setOnClickListener { startActivity(Intent(this@FreeTvActivity, GuideActivity::class.java).putExtra("custom", true).putExtra("id", previewCh?.id ?: -1L)) }
+        }
         val artBox = FrameLayout(this).apply {
             clipRound(px(24))
             addView(pArt, FrameLayout.LayoutParams(-1, -1))
@@ -94,7 +105,10 @@ open class FreeTvActivity : Activity() {
             addView(pTitle, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(8) })
             addView(pMeta, LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(8) })
             addView(pNote, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(20) })
-            addView(LinearLayout(context).apply { noClip(); addView(watchBtn, LinearLayout.LayoutParams(-2, px(60))) }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(24) })
+            addView(LinearLayout(context).apply {
+                noClip(); addView(watchBtn, LinearLayout.LayoutParams(-2, px(60)))
+                if (showGuide) addView(guideBtn, LinearLayout.LayoutParams(-2, px(60)).apply { marginStart = px(16) })
+            }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(24) })
             addView(txt("OK to watch  ·  Hold OK to favourite  ·  ◀ categories", 18, N.DIM), LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(20) })
         }
         val body = LinearLayout(this).apply {
@@ -133,6 +147,7 @@ open class FreeTvActivity : Activity() {
 
     private fun refresh() {
         header.update()
+        if (showGuide) guideBtn.visibility = if (guideReady()) View.VISIBLE else View.GONE
         val all = pool()
         val counts = all.groupingBy { catOf(it) }.eachCount()
         val names = catOrder(counts).let { l -> orderKey?.let { Order.arrange(l, it) { n -> n } } ?: l }
