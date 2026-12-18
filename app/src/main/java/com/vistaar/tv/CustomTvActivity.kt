@@ -11,6 +11,4 @@ class CustomTvActivity : FreeTvActivity() {
     override fun poolLoading() = Custom.loading
     override fun poolError() = Custom.error
     override fun emptyMessage() = if (Store.customPlaylistUrl.isEmpty()) "No playlist set. Add one in Settings → Custom Playlist M3U." else null
-    override val showGuide = true
-    override fun guideReady() = Custom.epgUrl.isNotEmpty()
 }

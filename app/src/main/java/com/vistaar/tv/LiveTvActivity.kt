@@ -75,7 +75,7 @@ class LiveTvActivity : Activity() {
         }
         val scheduleBtn = LinearLayout(this).apply {
             gravity = Gravity.CENTER; focusSkin(px(14), N.HAIR, 1.04f); setPadding(px(28), 0, px(28), 0)
-            addView(txt("Schedule", 22, N.TEXT2, 500, tag = "p")); setOnClickListener { goTo(GuideActivity::class.java) }
+            addView(txt("Schedule", 22, N.TEXT2, 500, tag = "p")); setOnClickListener { startActivity(Intent(this@LiveTvActivity, GuideActivity::class.java).putExtra("id", previewCh?.id ?: -1L)) }
         }
         val artBox = FrameLayout(this).apply {
             clipRound(px(24))

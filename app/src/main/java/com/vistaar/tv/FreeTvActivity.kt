@@ -37,10 +37,13 @@ open class FreeTvActivity : Activity() {
     protected open fun poolError() = Free.error
     /** Shown instead of "No channels found" when there's a more useful thing to say (My Playlist with nothing set yet). */
     protected open fun emptyMessage(): String? = null
-    /** Only My Playlist has a programme guide of its own (the provider's XMLTV); Free TV/HD/Favourites don't. */
-    protected open val showGuide = false
-    /** True once that guide is actually available (the playlist advertised one); checked on every [refresh]. */
-    protected open fun guideReady() = false
+    /** A Jio channel always has a guide; a Free channel borrows its Jio twin's; a Custom channel has its playlist's own, if it advertised one. */
+    protected open fun guideReady(ch: Channel?) = when {
+        ch == null -> false
+        ch.url.isEmpty() -> true
+        Custom.channels.any { it.id == ch.id } -> Custom.epgUrl.isNotEmpty()
+        else -> Catalog.twinOf(ch.id) != null
+    }
 
     private data class Cat(val name: String?, val count: Int) // name null = all
 
@@ -89,7 +92,16 @@ open class FreeTvActivity : Activity() {
             gravity = Gravity.CENTER; focusSkin(px(14), N.SURFACE, 1.04f); setPadding(px(28), 0, px(28), 0); visibility = View.GONE
             addView(icon(R.drawable.ic_guide, 22, N.TEXT, "m"), LinearLayout.LayoutParams(px(22), px(22)))
             addView(txt("Guide", 22, N.TEXT, 500, tag = "s"), LinearLayout.LayoutParams(-2, -2).apply { marginStart = px(12) })
-            setOnClickListener { startActivity(Intent(this@FreeTvActivity, GuideActivity::class.java).putExtra("custom", true).putExtra("id", previewCh?.id ?: -1L)) }
+            setOnClickListener {
+                val ch = previewCh ?: return@setOnClickListener
+                val target = Intent(this@FreeTvActivity, GuideActivity::class.java)
+                when {
+                    ch.url.isEmpty() -> target.putExtra("id", ch.id)
+                    Custom.channels.any { it.id == ch.id } -> target.putExtra("custom", true).putExtra("id", ch.id)
+                    else -> { val twin = Catalog.twinOf(ch.id) ?: return@setOnClickListener; target.putExtra("id", twin) }
+                }
+                startActivity(target)
+            }
         }
         val artBox = FrameLayout(this).apply {
             clipRound(px(24))
@@ -109,7 +121,7 @@ open class FreeTvActivity : Activity() {
             addView(pNote, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(20) })
             addView(LinearLayout(context).apply {
                 noClip(); addView(watchBtn, LinearLayout.LayoutParams(-2, px(60)))
-                if (showGuide) addView(guideBtn, LinearLayout.LayoutParams(-2, px(60)).apply { marginStart = px(16) })
+                addView(guideBtn, LinearLayout.LayoutParams(-2, px(60)).apply { marginStart = px(16) })
             }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(24) })
             addView(txt("OK to watch  ·  Hold OK to favourite  ·  ◀ categories", 18, N.DIM), LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(20) })
         }
@@ -149,7 +161,6 @@ open class FreeTvActivity : Activity() {
 
     private fun refresh() {
         header.update()
-        if (showGuide) guideBtn.visibility = if (guideReady()) View.VISIBLE else View.GONE
         val all = pool()
         val counts = all.groupingBy { catOf(it) }.eachCount()
         val names = catOrder(counts).let { l -> orderKey?.let { Order.arrange(l, it) { n -> n } } ?: l }
@@ -190,6 +201,7 @@ open class FreeTvActivity : Activity() {
         pCat.text = langName(ch.lang) + if (ch.hd) " · HD" else ""
         pSub.text = "${Catalog.label(ch)} · ${Catalog.numberOf(ch.id)}"; pTitle.text = Catalog.label(ch); pMeta.text = (if (free) poolLabelFor(ch) else "Jio TV") + if (ch.hd) " · HD" else ""
         pNote.text = if (free) poolNote else "On your Jio plan."
+        guideBtn.visibility = if (guideReady(ch)) View.VISIBLE else View.GONE
     }
 
     /** Down on the last channel stays put; Left goes back to the open category, not whichever row is nearest. */
@@ -280,6 +292,11 @@ open class FreeTvActivity : Activity() {
             (v[0] as TextView).text = Catalog.numberOf(ch.id).toString(); (v[1] as LogoBox).bind(ch)
             (v[2] as TextView).text = Catalog.label(ch); (v[3] as TextView).text = langName(ch.lang) + if (ch.hd) " · HD" else ""
             (v[4] as View).visibility = if (Catalog.isFav(ch.id)) View.VISIBLE else View.GONE
+            // Same convention as Jio TV's own list: once the schedule loads, the line below the name becomes what's on now.
+            Epg.load(ch.id) { list ->
+                if (h.bindingAdapterPosition != p || channels.getOrNull(p)?.id != ch.id) return@load
+                Epg.now(list)?.let { pr -> (v[3] as TextView).text = pr.title }
+            }
             row.setOnClickListener { play(ch) }
             row.setOnLongClickListener { Catalog.toggleFav(ch.id); val fav = Catalog.isFav(ch.id); (v[4] as View).favPulse(fav); favToast(fav); true }
             row.setOnKeyListener { _, code, e -> chKey(code, e, h.bindingAdapterPosition) }
