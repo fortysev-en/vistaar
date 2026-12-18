@@ -101,9 +101,17 @@ object Free {
                     val q = quality.find(name)?.groupValues?.get(1)?.toIntOrNull() ?: 0
                     name = name.replace(quality, "").trim()
                     if (name.isEmpty()) continue
-                    val id = -(fnv(idSalt + attr(i, "tvg-id") + "|" + name) ushr 1) - 1
-                    if (!seen.add(id)) continue
                     val cat = attr(i, "group-title").substringBefore(';').trim().ifEmpty { "General" }
+                    var id = -(fnv(idSalt + attr(i, "tvg-id") + "|" + name) ushr 1) - 1
+                    // Some providers cross-list the same channel under several categories (e.g. a sports channel
+                    // under both "Sports" and "Sports | Cricket") with identical tvg-id/name -- the first listing
+                    // keeps its plain id (so favourites and Free's language-file id matching stay stable), later
+                    // ones are salted with their own category so they survive as their own browsable entry instead
+                    // of being silently dropped. A true repeat (same id *and* category) still collapses to one.
+                    if (!seen.add(id)) {
+                        id = -(fnv(idSalt + attr(i, "tvg-id") + "|" + name + "|" + cat) ushr 1) - 1
+                        if (!seen.add(id)) continue
+                    }
                     raw.add(Raw(id, name, cat, q >= 720, attr(i, "tvg-logo"), line, ua, ref))
                 }
             }
