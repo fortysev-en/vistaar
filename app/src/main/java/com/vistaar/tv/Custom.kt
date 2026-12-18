@@ -19,6 +19,12 @@ object Custom {
     var cats: List<String> = emptyList(); private set
     var loading = false; private set
     var error: String? = null; private set
+    /** The playlist's own XMLTV guide, from its `#EXTM3U x-tvg-url="..."` header; empty when it doesn't advertise one. */
+    var epgUrl: String = ""; private set
+
+    private fun tvgUrlOf(text: String): String =
+        Regex("""(?:x-tvg-url|url-tvg)="([^"]*)"""").find(text.lineSequence().firstOrNull { it.startsWith("#EXTM3U") } ?: "")
+            ?.groupValues?.get(1)?.substringBefore(',').orEmpty()
 
     /** Category label for a custom channel's [Channel.lang] (-1 for the first category, -2 for the next...). */
     fun catName(lang: Int) = cats.getOrNull(-lang - 1) ?: "Custom"
@@ -38,7 +44,7 @@ object Custom {
             main.post {
                 val p = parsed
                 if (p == null) { done(err ?: "Could not load that playlist"); return@post }
-                Store.customPlaylistUrl = url; channels = p.first; cats = p.second; error = null; done(null)
+                Store.customPlaylistUrl = url; channels = p.first; cats = p.second; epgUrl = tvgUrlOf(text); error = null; done(null)
             }
         }.start()
     }
@@ -48,19 +54,20 @@ object Custom {
     /** Removes the saved playlist entirely (the "My Playlist" tab goes back to its empty state). */
     fun clear() {
         File(dir, cacheName()).delete()
-        Store.customPlaylistUrl = ""; channels = emptyList(); cats = emptyList(); error = null
+        Store.customPlaylistUrl = ""; channels = emptyList(); cats = emptyList(); epgUrl = ""; error = null
     }
 
     fun load(force: Boolean, done: () -> Unit) {
         val url = Store.customPlaylistUrl
-        if (url.isEmpty()) { channels = emptyList(); cats = emptyList(); error = null; done(); return }
+        if (url.isEmpty()) { channels = emptyList(); cats = emptyList(); epgUrl = ""; error = null; done(); return }
         if (loading || (!force && channels.isNotEmpty())) return
         loading = true; error = null; done()
         Thread {
-            val r = try { Free.parse(Free.cachedText(cacheName(url), url, force), ID_SALT) } catch (e: Exception) { null to (e.message ?: e.toString()) }
+            var text = ""
+            val r = try { text = Free.cachedText(cacheName(url), url, force); Free.parse(text, ID_SALT) } catch (e: Exception) { null to (e.message ?: e.toString()) }
             main.post {
                 loading = false
-                if (r.first != null) { channels = r.first!!.first; cats = r.first!!.second } else error = r.second
+                if (r.first != null) { channels = r.first!!.first; cats = r.first!!.second; epgUrl = tvgUrlOf(text) } else error = r.second
                 done()
             }
         }.start()

@@ -14,8 +14,13 @@ object Epg {
 
     /** [offset] is the day relative to today (0 = today); only the Guide asks for other days. */
     fun load(id: Long, offset: Int = 0, done: (List<Program>) -> Unit) {
-        // Free channels have no guide of their own; borrow the one of the same channel on the Jio plan, if there is one.
-        if (id < 0) return Catalog.twinOf(id)?.let { load(it, offset, done) } ?: done(emptyList())
+        if (id < 0) {
+            // A custom-playlist channel has its own XMLTV guide, if the playlist advertises one; a Free channel
+            // has none of its own, so borrow the one of the same channel on the Jio plan, if there is one.
+            val custom = Custom.channels.firstOrNull { it.id == id }
+            if (custom != null) return CustomEpg.load(custom.tvgId, offset, done)
+            return Catalog.twinOf(id)?.let { load(it, offset, done) } ?: done(emptyList())
+        }
         cached(id, offset)?.let { return done(it) }
         pool.execute { val l = Api.epg(id, offset); main.post { cache[id to offset] = System.currentTimeMillis() to l; done(l) } }
     }

@@ -15,7 +15,9 @@ import java.util.concurrent.TimeUnit
 data class Channel(val id: Long, val name: String, val order: Int, val lang: Int, val hd: Boolean, val logo: String,
                    val url: String = "", val ua: String = "", val ref: String = "", val cat: Int = 0,
                    /** Jio marks channels outside the base pack (`is_premium`); shown with a crown. */
-                   val premium: Boolean = false)
+                   val premium: Boolean = false,
+                   /** The playlist's own tvg-id (Free/Custom only), for matching against that playlist's XMLTV EPG. */
+                   val tvgId: String = "")
 
 /** Genre ids as used by JioTV's channel list (`channelCategoryId`); names from public knowledge, checked against sample channels. */
 val GENRES = mapOf(5 to "Entertainment", 6 to "Movies", 12 to "News", 13 to "Music", 7 to "Kids", 8 to "Sports", 15 to "Devotional",
@@ -331,7 +333,7 @@ object Api {
 object Store {
     private lateinit var sp: android.content.SharedPreferences
     lateinit var appContext: Context private set
-    fun init(c: Context) { appContext = c.applicationContext; sp = c.getSharedPreferences("vistaar", Context.MODE_PRIVATE); Free.dir = c.cacheDir; Custom.dir = c.cacheDir; migrateCustomPlaylist() }
+    fun init(c: Context) { appContext = c.applicationContext; sp = c.getSharedPreferences("vistaar", Context.MODE_PRIVATE); Free.dir = c.cacheDir; Custom.dir = c.cacheDir; CustomEpg.dir = c.cacheDir; migrateCustomPlaylist() }
     private fun s(k: String) = sp.getString(k, "") ?: ""
     val deviceId: String get() = s("deviceId").ifEmpty {
         java.util.UUID.randomUUID().toString().replace("-", "").take(16).also { sp.edit().putString("deviceId", it).apply() }
