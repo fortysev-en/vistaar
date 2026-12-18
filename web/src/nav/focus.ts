@@ -53,7 +53,7 @@ export function install(opts: { onBack: () => boolean; onKey?: (a: Action, e: Ke
   backHandler = opts.onBack; keyHandler = opts.onKey || null
   let holdTimer = 0, held = false
   document.addEventListener('keydown', (e) => {
-    const a = keyAction(e.keyCode)
+    const a = keyAction(e.keyCode, e.key)
     if (!a) return
     if (grabber) {
       e.preventDefault()
@@ -70,7 +70,7 @@ export function install(opts: { onBack: () => boolean; onKey?: (a: Action, e: Ke
     else if (a.type === 'back') { backHandler && backHandler(); e.preventDefault() }
   })
   document.addEventListener('keyup', (e) => {
-    const a = keyAction(e.keyCode)
+    const a = keyAction(e.keyCode, e.key)
     if (!a || a.type !== 'ok') return
     clearTimeout(holdTimer); e.preventDefault()
     if (eatUp) { eatUp = false; return }
