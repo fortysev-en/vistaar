@@ -8,13 +8,18 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 
-/** Custom Playlist M3U: the viewer's own link, typed with the on-screen keyboard. The old link is kept if the new one fails. */
+/** Custom Playlist M3U: the viewer's own name and link, typed with the on-screen keyboard. The old ones are kept if the new link fails. */
 class PlaylistActivity : Activity(), RemoteText {
-    override fun onRemoteText(s: String) { url = s.trim().take(300); update() }
+    override fun onRemoteText(s: String) { if (editingName) name = s.take(40) else url = s.trim().take(300); update() }
+    private lateinit var nameText: TextView
     private lateinit var urlText: TextView
+    private lateinit var nameBox: View
+    private lateinit var urlBox: View
     private lateinit var status: TextView
     private lateinit var removeBtn: View
+    private var name = ""
     private var url = ""
+    private var editingName = true // which field the keyboard and remote-text target
     private var busy = false
     private var caps = false
     private val letterKeys = ArrayList<Pair<Char, TextView>>()
@@ -22,14 +27,22 @@ class PlaylistActivity : Activity(), RemoteText {
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
         Store.init(this)
-        url = Store.customPlaylistUrl
+        name = Store.customPlaylistName; url = Store.customPlaylistUrl
 
+        nameText = txt("", 26, N.TEXT, 500).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
         urlText = txt("", 26, N.TEXT, 500, mono = true).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.START }
         status = txt("", 20, N.MUTED)
-        val box = LinearLayout(this).apply {
-            gravity = Gravity.CENTER_VERTICAL; setPadding(px(24), px(12), px(24), px(12)); background = rr(N.SURFACE, px(20), 0x995AA9FF.toInt(), px(2))
-            addView(urlText, LinearLayout.LayoutParams(-1, -2))
+        nameBox = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL; setPadding(px(24), px(12), px(24), px(12)); isFocusable = true; isClickable = true
+            addView(nameText, LinearLayout.LayoutParams(-1, -2))
+            setOnClickListener { editingName = true; update() }
         }
+        val box = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL; setPadding(px(24), px(12), px(24), px(12)); isFocusable = true; isClickable = true
+            addView(urlText, LinearLayout.LayoutParams(-1, -2))
+            setOnClickListener { editingName = false; update() }
+        }
+        urlBox = box
         fun key(label: String?, ico: Int?, click: () -> Unit) = FrameLayout(this).apply {
             focusSkin(px(14), N.SURFACE, 1.06f); setOnClickListener { click() }
             if (ico != null) addView(icon(ico, 28, N.TEXT, "p"), FrameLayout.LayoutParams(px(28), px(28), Gravity.CENTER))
@@ -53,19 +66,20 @@ class PlaylistActivity : Activity(), RemoteText {
             "~!@#$^*()+[]{}|;'\"<>,:/.-_?=&%".chunked(10).forEach { r ->
                 addView(row(*r.map { c -> key(c.toString(), null) { type(c) } to 1f }.toTypedArray()), LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(10) })
             }
-            addView(row(key("Caps", null) { caps = !caps; update() } to 2f, key("https://", null) { url = "https://"; update() } to 2f, key(null, R.drawable.ic_backspace) { if (url.isNotEmpty()) { url = url.dropLast(1); update() } } to 1f,
-                key("Clear", null) { url = ""; update() } to 1f), LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(10) })
+            addView(row(key("Caps", null) { caps = !caps; update() } to 2f, key("https://", null) { editingName = false; url = "https://"; update() } to 2f,
+                key(null, R.drawable.ic_backspace) { if (editingName) name = name.dropLast(1) else if (url.isNotEmpty()) url = url.dropLast(1); update() } to 1f,
+                key("Clear", null) { if (editingName) name = "" else url = ""; update() } to 1f), LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(10) })
         }
         val use = LinearLayout(this).apply {
             gravity = Gravity.CENTER; focusSkin(px(16), N.TEXT, 1.03f)
-            addView(txt("Use this link", 24, N.INK, 600)); setOnClickListener { apply(url.trim()) }
+            addView(txt("Use this playlist", 24, N.INK, 600)); setOnClickListener { apply(name.trim(), url.trim()) }
         }
         val remove = LinearLayout(this).apply {
             gravity = Gravity.CENTER; focusSkin(px(16), N.SURFACE, 1.03f)
             addView(txt("Remove saved playlist", 24, N.TEXT, 600, tag = "p"))
             setOnClickListener {
                 if (busy) return@setOnClickListener
-                Custom.clear(); url = ""; update(); say("Removed. My Playlist is empty now.", false)
+                Custom.clear(); name = ""; url = ""; update(); say("Removed. My Playlist is empty now.", false)
             }
         }
         setContentView(FrameLayout(this).apply {
@@ -79,7 +93,8 @@ class PlaylistActivity : Activity(), RemoteText {
             addView(LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL; noClip()
                 addView(txt("Custom Playlist M3U", 48, N.TEXT, 600).apply { letterSpacing = -0.01f })
-                addView(txt("Your own M3U link. It shows under the My Playlist tab.", 22, N.MUTED), LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(8); bottomMargin = px(20) })
+                addView(txt("A name and your own M3U link. The name becomes its tab.", 22, N.MUTED), LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(8); bottomMargin = px(20) })
+                addView(nameBox, LinearLayout.LayoutParams(-1, px(72)).apply { bottomMargin = px(12) })
                 addView(box, LinearLayout.LayoutParams(-1, px(104)))
                 addView(keyboard, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(6) })
                 addView(LinearLayout(context).apply {
@@ -94,22 +109,30 @@ class PlaylistActivity : Activity(), RemoteText {
         update()
     }
 
-    private fun type(c: Char) { if (url.length < 300) { url += if (caps) c.uppercaseChar() else c; update() } }
+    private fun type(c: Char) {
+        if (editingName) { if (name.length < 40) name += if (caps) c.uppercaseChar() else c }
+        else if (url.length < 300) url += if (caps) c.uppercaseChar() else c
+        update()
+    }
 
     private fun update() {
-        urlText.text = url.ifEmpty { "https://" } + if (caps) "   ⇧" else ""
+        nameText.text = name.ifEmpty { "Playlist name" } + if (editingName && caps) "   ⇧" else ""
+        nameText.setTextColor(if (name.isEmpty()) N.DIM else N.TEXT)
+        urlText.text = url.ifEmpty { "https://" } + if (!editingName && caps) "   ⇧" else ""
         urlText.setTextColor(if (url.isEmpty()) N.DIM else N.TEXT)
+        nameBox.background = rr(N.SURFACE, px(20), if (editingName) 0x995AA9FF.toInt() else N.HAIR, px(2))
+        urlBox.background = rr(N.SURFACE, px(20), if (!editingName) 0x995AA9FF.toInt() else N.HAIR, px(2))
         removeBtn.visibility = if (Store.customPlaylistUrl.isNotEmpty()) View.VISIBLE else View.GONE
         letterKeys.forEach { (c, tv) -> tv.text = (if (caps) c.uppercaseChar() else c).toString() }
     }
 
-    private fun apply(link: String) {
+    private fun apply(playlistName: String, link: String) {
         if (busy) return
         if (!link.startsWith("http://") && !link.startsWith("https://")) { say("The link must start with http:// or https://", true); return }
         busy = true; say("Loading playlist…", false)
-        Custom.switchTo(link) { err ->
+        Custom.switchTo(link, playlistName.ifEmpty { "My Playlist" }) { err ->
             busy = false
-            if (err == null) say("Loaded ${Custom.channels.size} channels under My Playlist.", false) else say("$err. The previous playlist is still in use.", true)
+            if (err == null) say("Loaded ${Custom.channels.size} channels under ${Custom.name}.", false) else say("$err. The previous playlist is still in use.", true)
         }
     }
 

@@ -374,6 +374,8 @@ object Store {
     var playlistUrl: String get() = s("playlist").ifEmpty { Free.DEFAULT }; set(v) { sp.edit().putString("playlist", v).apply() }
     /** The viewer's own M3U link, shown under "My Playlist"; empty means none set. */
     var customPlaylistUrl: String get() = s("customPlaylist"); set(v) { sp.edit().putString("customPlaylist", v).apply() }
+    /** The name the viewer gave that playlist, used as its tab name; empty falls back to "My Playlist". */
+    var customPlaylistName: String get() = s("customPlaylistName"); set(v) { sp.edit().putString("customPlaylistName", v).apply() }
     /** A pre-0.5.1 user who'd already set their own Free TV link keeps it, now under "My Playlist" instead. Runs once. */
     private fun migrateCustomPlaylist() {
         if (sp.getBoolean("customMigrated", false)) return

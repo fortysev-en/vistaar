@@ -30,6 +30,8 @@ open class FreeTvActivity : Activity() {
     protected open val orderKey: String? = "free"
     /** Name shown for this screen's non-Jio channels, and what no-channel/loading messages call them. */
     protected open val poolLabel = "Free TV"
+    /** The non-Jio label shown in the preview panel for one channel; HD mixes several pools so it isn't always [poolLabel]. */
+    protected open fun poolLabelFor(ch: Channel) = poolLabel
     protected open val poolNote = "A free stream from the curated Free TV list. Availability varies, and some channels may be offline."
     protected open fun poolLoading() = Free.loading
     protected open fun poolError() = Free.error
@@ -186,7 +188,7 @@ open class FreeTvActivity : Activity() {
         backdrop.setStyle(ch.id.toInt()); pArt.setStyle(ch.id.toInt()); pLogo.bind(ch)
         val free = ch.url.isNotEmpty()
         pCat.text = langName(ch.lang) + if (ch.hd) " · HD" else ""
-        pSub.text = "${Catalog.label(ch)} · ${Catalog.numberOf(ch.id)}"; pTitle.text = Catalog.label(ch); pMeta.text = (if (free) poolLabel else "Jio TV") + if (ch.hd) " · HD" else ""
+        pSub.text = "${Catalog.label(ch)} · ${Catalog.numberOf(ch.id)}"; pTitle.text = Catalog.label(ch); pMeta.text = (if (free) poolLabelFor(ch) else "Jio TV") + if (ch.hd) " · HD" else ""
         pNote.text = if (free) poolNote else "On your Jio plan."
     }
 

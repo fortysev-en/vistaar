@@ -30,9 +30,11 @@ object Custom {
     fun catName(lang: Int) = cats.getOrNull(-lang - 1) ?: "Custom"
 
     val shown: List<Channel> get() = channels
+    /** The tab name: the viewer's own, or "My Playlist" while none is set. */
+    val name: String get() = Store.customPlaylistName.ifEmpty { "My Playlist" }
 
     /** Switches to another playlist: fetches [url] first and only keeps it if it parses, so a bad link never wipes the list. */
-    fun switchTo(url: String, done: (String?) -> Unit) {
+    fun switchTo(url: String, name: String, done: (String?) -> Unit) {
         Thread {
             var text = ""; var parsed: Pair<List<Channel>, List<String>>? = null; var err: String? = null
             try {
@@ -44,7 +46,7 @@ object Custom {
             main.post {
                 val p = parsed
                 if (p == null) { done(err ?: "Could not load that playlist"); return@post }
-                Store.customPlaylistUrl = url; channels = p.first; cats = p.second; epgUrl = tvgUrlOf(text); error = null; done(null)
+                Store.customPlaylistUrl = url; Store.customPlaylistName = name.trim(); channels = p.first; cats = p.second; epgUrl = tvgUrlOf(text); error = null; done(null)
             }
         }.start()
     }
@@ -54,7 +56,7 @@ object Custom {
     /** Removes the saved playlist entirely (the "My Playlist" tab goes back to its empty state). */
     fun clear() {
         File(dir, cacheName()).delete()
-        Store.customPlaylistUrl = ""; channels = emptyList(); cats = emptyList(); epgUrl = ""; error = null
+        Store.customPlaylistUrl = ""; Store.customPlaylistName = ""; channels = emptyList(); cats = emptyList(); epgUrl = ""; error = null
     }
 
     fun load(force: Boolean, done: () -> Unit) {

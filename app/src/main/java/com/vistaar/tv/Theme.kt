@@ -516,8 +516,10 @@ internal fun Activity.goTo(cls: Class<*>) {
 internal fun navTabs(): List<Pair<String, Class<out Activity>>> {
     val jio = Store.loggedIn
     val tabs: List<Pair<String, Class<out Activity>>> = listOf("Home" to HomeActivity::class.java, "Jio TV" to LiveTvActivity::class.java, "Free TV" to FreeTvActivity::class.java,
-        "HD" to HdTvActivity::class.java, "Guide" to GuideActivity::class.java, "Favourites" to FavoritesActivity::class.java, "My Playlist" to CustomTvActivity::class.java)
-    return Order.arrange(tabs.filter { jio || it.second != LiveTvActivity::class.java && it.second != GuideActivity::class.java }, "tabs") { it.first }
+        "HD" to HdTvActivity::class.java, "Guide" to GuideActivity::class.java, "Favourites" to FavoritesActivity::class.java, Custom.name to CustomTvActivity::class.java)
+    // Ordered (and saved below) by each tab's class, not its label -- My Playlist's label changes with the
+    // viewer's own playlist name, and a renamed tab shouldn't lose its place or reset to the end.
+    return Order.arrange(tabs.filter { jio || it.second != LiveTvActivity::class.java && it.second != GuideActivity::class.java }, "tabs") { it.second.simpleName }
 }
 
 /** The tab to open on: the one chosen in Settings, or Home while that one isn't available (Jio TV and Guide when signed out). */
@@ -558,7 +560,7 @@ class Header(private val a: Activity, private val current: Class<*>) {
                 Order.save("tabs", (1 until childCount).mapNotNull { names[getChildAt(it)] }); v.requestFocus()
             }, { }, a.px(26), { getChildAt(it) })
             navTabs().forEach { (l, c) ->
-                val v = item(l, 0, c); names[v] = l
+                val v = item(l, 0, c); names[v] = c.simpleName
                 v.setOnLongClickListener { mover.begin(a, indexOfChild(v)) }
                 v.setOnKeyListener { _, code, e -> mover.key(indexOfChild(v), code, e) }
                 addView(v, LinearLayout.LayoutParams(-2, a.px(52)).apply { marginStart = a.px(4) })
