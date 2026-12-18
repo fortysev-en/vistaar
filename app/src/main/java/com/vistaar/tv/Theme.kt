@@ -23,6 +23,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.ViewOutlineProvider
 import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextClock
@@ -563,7 +564,14 @@ class Header(private val a: Activity, private val current: Class<*>) {
                 addView(v, LinearLayout.LayoutParams(-2, a.px(52)).apply { marginStart = a.px(4) })
             }
         }
-        view.addView(nav, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
+        // Logo (320) and clock/refresh/settings (700) are pinned left/right in a 1920-wide design; cap the tab
+        // bar to the remaining 900 so a growing tab count scrolls (and auto-scrolls to focus) instead of
+        // sliding a tab off-screen behind the right-side icons.
+        val navScroll = HorizontalScrollView(a).apply {
+            isHorizontalScrollBarEnabled = false; overScrollMode = View.OVER_SCROLL_NEVER; clipToPadding = false
+            addView(nav, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
+        }
+        view.addView(navScroll, FrameLayout.LayoutParams(a.px(900), -2, Gravity.CENTER))
         firstFocus = nav.getChildAt(1)
 
         fun circle(res: Int, desc: String, click: () -> Unit) = FrameLayout(a).apply {
