@@ -3,6 +3,12 @@ const SERVICE = 'luna://com.vistaar.tv.webos.service/'
 const TIZEN_RELAY_PORT = 47583
 const CLOUD_RELAY_URL = 'https://oqqvqxdrhuaiyldqmlii.supabase.co/functions/v1/license-relay'
 
+// Confirmed live (drm_logs, 2026-12-18): several relay() calls failing their first fetch() in quick succession
+// each tried to launch the service on their own, racing init()'s own launch and each other -- the service was
+// already up and serving requests fine, just logging a few harmless EADDRINUSE lines. One in-flight launch is
+// shared by every caller instead.
+let relayLaunchInFlight: Promise<void> | null = null
+
 /** Last-resort fallback when the on-device native relay can't be reached at all (confirmed live on Tizen 10 --
  * see supabase/functions/license-relay). Only ever tried after the native path has already failed, so it can't
  * change behaviour on a device where the native relay works. */
@@ -145,6 +151,7 @@ export const Platform = {
    * the UI app, unlike webOS's Luna services, and Tizen gives no event for "it's listening now". Called once from
    * init() and again from relay() if a call to it fails, since the first launch can silently miss. */
   launchRelayService(): Promise<void> {
+    if (relayLaunchInFlight) return relayLaunchInFlight
     const t = (window as any).tizen
     if (!t || !t.application) return Promise.resolve()
     let serviceId: string
@@ -152,7 +159,7 @@ export const Platform = {
     const legacyLaunch = () => { try { t.application.launchAppControl(new t.ApplicationControl('http://tizen.org/appcontrol/operation/service'), serviceId, null, null, null) } catch { /* not available on this model */ } }
     if (tizenPlatformMajor() < 9) { legacyLaunch(); return Promise.resolve() }
     // Tizen 9+: see loadWrtService above for why the legacy call alone isn't enough here.
-    return loadWrtService().then((Service) => {
+    const p = loadWrtService().then((Service) => {
       if (typeof Service !== 'function') throw new Error('wrt:service unavailable')
       const started = new (Service as new (id: string) => { start(): unknown })(serviceId).start()
       return started && typeof (started as Promise<unknown>).then === 'function' ? (started as Promise<unknown>).then(() => {}) : Promise.resolve()
@@ -160,7 +167,9 @@ export const Platform = {
       // wrt:service itself can fail on some builds (confirmed: andrearicci93/vetro#427, a Tizen 6 set) -- the
       // legacy call is cheap enough to also fire as a fallback rather than being the only attempt on 9+.
       legacyLaunch()
-    })
+    }).finally(() => { relayLaunchInFlight = null })
+    relayLaunchInFlight = p
+    return p
   },
 
   /** Leave the app (Home screen back / Exit). */
