@@ -50,6 +50,13 @@ class PlayerActivity : Activity() {
         PlaybackException.ERROR_CODE_DRM_SYSTEM_ERROR, PlaybackException.ERROR_CODE_DRM_DEVICE_REVOKED,
         PlaybackException.ERROR_CODE_DRM_LICENSE_EXPIRED,
     )
+    // Seen live on a budget box (Changhong AI PONT): once the hardware secure decoder wedges, every later channel
+    // keeps hitting the same stuck codec and fails the same way -- retrying tune() on the same ExoPlayer instance
+    // just resubmits to the wedged decoder. Tearing the whole player down and building a fresh one clears it.
+    private val DECODER_ERROR_CODES = setOf(
+        PlaybackException.ERROR_CODE_DECODER_INIT_FAILED, PlaybackException.ERROR_CODE_DECODER_QUERY_FAILED,
+        PlaybackException.ERROR_CODE_DECODING_FAILED, PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES,
+    )
     private data class Item(val label: String, val sub: String = "", val checked: Boolean = false)
     private data class Track(val group: TrackGroup, val index: Int, val format: Format)
 
@@ -116,50 +123,14 @@ class PlayerActivity : Activity() {
 
         val want = intent.getLongExtra("id", -1)
         val ids = intent.getLongArrayExtra("ids") // the list the user was browsing (a category, Free TV, favourites): zap inside it
-        channels = if (ids != null) { val byId = (Catalog.all + Free.shown).associateBy { it.id }; ids.toList().mapNotNull { byId[it] } }
+        channels = if (ids != null) { val byId = (Catalog.all + Free.shown + Custom.shown).associateBy { it.id }; ids.toList().mapNotNull { byId[it] } }
             else (if (want < 0) Catalog.freeChannels() else Catalog.playableChannels()) // free channels zap among themselves
                 .filter { !intent.getBooleanExtra("hd", false) || it.hd } // opened from the HD tab: zap through HD only
         index = channels.indexOfFirst { it.id == want }
         if (index < 0) return finish()
         val replaySrno = intent.getLongExtra("replaySrno", -1)
 
-        player = ExoPlayer.Builder(this, DefaultRenderersFactory(this).setEnableDecoderFallback(true))
-            // start playing after 1s of media instead of the 2.5s default
-            .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(15_000, 50_000, 1_000, 2_000).build()).build().apply {
-            playWhenReady = true
-            addListener(object : Player.Listener {
-                override fun onPlayerError(e: PlaybackException) {
-                    val http = e.cause as? HttpDataSource.InvalidResponseCodeException
-                    RemoteLog.e("player error ${e.errorCodeName}: ${e.cause} uri=${http?.dataSpec?.uri?.let { it.host + it.path }}")
-                    // Widevine key/session races right after a channel switch (confirmed live: ERROR_CODE_DRM_SYSTEM_ERROR,
-                    // "Crypto key not available") are transient -- a fresh DRM session a beat later usually gets the key fine.
-                    // Give those more attempts, with a short delay so the device's DRM stack has time to settle, before
-                    // giving up on a channel that's actually fine.
-                    val drm = e.errorCode in DRM_ERROR_CODES
-                    val maxRetries = if (drm) 5 else 2
-                    val delay = if (drm) 600L else 0L
-                    val replaying = replay
-                    if (replaying != null) { // a catch-up stream that "resolved" OK but won't actually play: retry it, then give up on catch-up, not on live
-                        if (retries++ < maxRetries) { setMeta("Reconnecting…"); reveal(true); ui.postDelayed({ tuneReplay(replaying) }, delay) }
-                        else showError("Catch-up unavailable", "${replaying.title} can't be played back right now. Try watching live instead.")
-                        return
-                    }
-                    // Live token/edge expiry: re-resolve the URL a couple of times instead of dying.
-                    ready.remove(channels[index].id) // its URL may be what expired
-                    if (retries++ < maxRetries) { setMeta("Reconnecting…"); reveal(true); ui.postDelayed({ tune(index) }, delay) }
-                    else { Catalog.markBad(channels[index].id); showError("Playback error", "The stream stopped (${e.errorCodeName}). Check your connection and try again.") }
-                }
-                override fun onTracksChanged(tracks: androidx.media3.common.Tracks) { updateLabels(); applySavedAudio(); if (audioStatus() != "NO_AUDIO_TRACK") noAudio.visibility = View.GONE }
-                override fun onPlaybackStateChanged(s: Int) {
-                    if (s == Player.STATE_READY) { Catalog.clearBad(channels[index].id); ui.removeCallbacks(audioCheck); ui.postDelayed(audioCheck, 3_000) }
-                    if (s == Player.STATE_READY && tuneAt != 0L) { RemoteLog.d("first frame ready ${System.currentTimeMillis() - tuneAt} ms after tune"); tuneAt = 0L }
-                }
-            })
-        }
-        player.addAnalyticsListener(object : AnalyticsListener {
-            override fun onAudioCodecError(t: AnalyticsListener.EventTime, e: Exception) { RemoteLog.w("audio codec error on ${channels[index].name}: $e") }
-            override fun onAudioSinkError(t: AnalyticsListener.EventTime, e: Exception) { RemoteLog.w("audio sink error on ${channels[index].name}: $e") }
-        })
+        player = newPlayer()
         audit = intent.getBooleanExtra("audit", false)
         pv = PlayerView(this).apply { useController = false; player = this@PlayerActivity.player }
         buildOverlay(); buildPanel(); buildError()
@@ -457,6 +428,54 @@ class PlayerActivity : Activity() {
 
     /** A few seconds after playback starts: a stream that carries no audio track at all says so, instead of just being silent. */
     private val audioCheck = Runnable { noAudio.visibility = if (player.playbackState == Player.STATE_READY && audioStatus() == "NO_AUDIO_TRACK") View.VISIBLE else View.GONE }
+
+    private fun newPlayer(): ExoPlayer = ExoPlayer.Builder(this, DefaultRenderersFactory(this).setEnableDecoderFallback(true))
+        // start playing after 1s of media instead of the 2.5s default
+        .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(15_000, 50_000, 1_000, 2_000).build()).build().apply {
+        playWhenReady = true
+        addListener(object : Player.Listener {
+            override fun onPlayerError(e: PlaybackException) {
+                val http = e.cause as? HttpDataSource.InvalidResponseCodeException
+                RemoteLog.e("player error ${e.errorCodeName}: ${e.cause} uri=${http?.dataSpec?.uri?.let { it.host + it.path }}")
+                // Widevine key/session races right after a channel switch (confirmed live: ERROR_CODE_DRM_SYSTEM_ERROR,
+                // "Crypto key not available") are transient -- a fresh DRM session a beat later usually gets the key fine.
+                // Give those more attempts, with a short delay so the device's DRM stack has time to settle, before
+                // giving up on a channel that's actually fine.
+                val drm = e.errorCode in DRM_ERROR_CODES
+                val decoderStuck = e.errorCode in DECODER_ERROR_CODES
+                val maxRetries = if (drm) 5 else 2
+                val delay = if (drm) 600L else 0L
+                if (decoderStuck) recreatePlayer() // the stuck codec lives in this player instance; a fresh one starts clean
+                val replaying = replay
+                if (replaying != null) { // a catch-up stream that "resolved" OK but won't actually play: retry it, then give up on catch-up, not on live
+                    if (retries++ < maxRetries) { setMeta("Reconnecting…"); reveal(true); ui.postDelayed({ tuneReplay(replaying) }, delay) }
+                    else showError("Catch-up unavailable", "${replaying.title} can't be played back right now. Try watching live instead.")
+                    return
+                }
+                // Live token/edge expiry: re-resolve the URL a couple of times instead of dying.
+                ready.remove(channels[index].id) // its URL may be what expired
+                if (retries++ < maxRetries) { setMeta("Reconnecting…"); reveal(true); ui.postDelayed({ tune(index) }, delay) }
+                else { Catalog.markBad(channels[index].id); showError("Playback error", "The stream stopped (${e.errorCodeName}). Check your connection and try again.") }
+            }
+            override fun onTracksChanged(tracks: androidx.media3.common.Tracks) { updateLabels(); applySavedAudio(); if (audioStatus() != "NO_AUDIO_TRACK") noAudio.visibility = View.GONE }
+            override fun onPlaybackStateChanged(s: Int) {
+                if (s == Player.STATE_READY) { Catalog.clearBad(channels[index].id); ui.removeCallbacks(audioCheck); ui.postDelayed(audioCheck, 3_000) }
+                if (s == Player.STATE_READY && tuneAt != 0L) { RemoteLog.d("first frame ready ${System.currentTimeMillis() - tuneAt} ms after tune"); tuneAt = 0L }
+            }
+        })
+        addAnalyticsListener(object : AnalyticsListener {
+            override fun onAudioCodecError(t: AnalyticsListener.EventTime, e: Exception) { RemoteLog.w("audio codec error on ${channels[index].name}: $e") }
+            override fun onAudioSinkError(t: AnalyticsListener.EventTime, e: Exception) { RemoteLog.w("audio sink error on ${channels[index].name}: $e") }
+        })
+    }
+
+    /** Swaps in a fresh ExoPlayer, releasing the one whose decoder just wedged. [tune]/[tuneReplay], called right after by the caller, picks up [player] fresh. */
+    private fun recreatePlayer() {
+        RemoteLog.w("recreating player after a stuck decoder on ${channels.getOrNull(index)?.name}")
+        player.release()
+        player = newPlayer()
+        pv.player = player
+    }
 
     private fun tune(i: Int) {
         ui.removeCallbacks(audioCheck); noAudio.visibility = View.GONE
