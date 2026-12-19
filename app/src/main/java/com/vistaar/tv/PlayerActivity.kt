@@ -241,7 +241,7 @@ class PlayerActivity : Activity() {
     /** Up/Down's zapper: channels on the left (scroll to browse, OK/click to watch), that channel's today guide
      *  on the right (OK/click on a past programme plays its catch-up, on the live one watches it). */
     private fun buildZapper() {
-        zapperChList = RecyclerView(this).apply { layoutManager = LinearLayoutManager(context); adapter = ZapChAdapter(); itemAnimator = null; noClip(); setPadding(px(4), px(4), px(4), px(24)) }
+        zapperChList = RecyclerView(this).apply { layoutManager = LinearLayoutManager(context); adapter = ZapChAdapter(); noClip(); setPadding(px(8), px(8), px(8), px(32)) }
         zapperLogo = LogoBox(this, 52, 12); zapperName = txt("", 26, N.TEXT, 600); zapperNum = txt("", 20, N.MUTED, mono = true)
         zapperWatchLive = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL; focusSkin(px(14), N.FILL, 1.03f); setPadding(px(20), 0, px(20), 0)
@@ -250,7 +250,7 @@ class PlayerActivity : Activity() {
             setOnClickListener { zapperCh?.let { playZap(it, null) } }
         }
         zapperEmpty = txt("No schedule available for this channel.", 20, N.MUTED).apply { visibility = View.GONE }
-        zapperProgList = RecyclerView(this).apply { layoutManager = LinearLayoutManager(context); adapter = ZapProgAdapter(); itemAnimator = null; noClip(); setPadding(px(4), px(4), px(4), px(24)) }
+        zapperProgList = RecyclerView(this).apply { layoutManager = LinearLayoutManager(context); adapter = ZapProgAdapter(); noClip(); setPadding(px(8), px(8), px(8), px(32)) }
         val guideCol = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; noClip()
             addView(LinearLayout(context).apply {
@@ -262,7 +262,7 @@ class PlayerActivity : Activity() {
             addView(FrameLayout(context).apply { noClip(); addView(zapperProgList, FrameLayout.LayoutParams(-1, -1)); addView(zapperEmpty, FrameLayout.LayoutParams(-2, -2)) }, LinearLayout.LayoutParams(-1, 0, 1f))
         }
         val card = LinearLayout(this).apply {
-            noClip(); background = rr(N.GLASS, 0); setPadding(px(16), px(16), px(16), px(16))
+            noClip(); background = rr(N.GLASS, 0); setPadding(px(36), px(36), px(36), px(36))
             addView(zapperChList, LinearLayout.LayoutParams(px(420), -1))
             addView(guideCol, LinearLayout.LayoutParams(0, -1, 1f).apply { marginStart = px(28) })
         }
@@ -276,12 +276,15 @@ class PlayerActivity : Activity() {
     private fun openZapper() {
         ui.removeCallbacks(hide); hud.visibility = View.GONE
         zapperChList.adapter?.notifyDataSetChanged()
-        zapper.visibility = View.VISIBLE
+        zapper.alpha = 0f; zapper.visibility = View.VISIBLE; zapper.animate().alpha(1f).setDuration(200).start()
         (zapperChList.layoutManager as LinearLayoutManager).scrollToPositionWithOffset(index, px(160))
         zapperChList.post { zapperChList.findViewHolderForAdapterPosition(index)?.itemView?.requestFocus() }
     }
 
-    private fun closeZapper() { zapper.visibility = View.GONE; if (barVisible) bump() }
+    private fun closeZapper() {
+        zapper.animate().alpha(0f).setDuration(150).withEndAction { zapper.visibility = View.GONE }.start()
+        if (barVisible) bump()
+    }
 
     /** The right column follows whichever channel is focused on the left, not whichever is actually playing. */
     private fun loadZapperGuide(ch: Channel) {
@@ -293,6 +296,10 @@ class PlayerActivity : Activity() {
             zapperPrograms = list.sortedBy { it.start }
             zapperEmpty.visibility = if (zapperPrograms.isEmpty()) View.VISIBLE else View.GONE
             zapperProgList.adapter?.notifyDataSetChanged()
+            // The live (or next) programme leads the list, at the very top; past ones scroll up out of view.
+            val now = System.currentTimeMillis()
+            val liveIdx = zapperPrograms.indexOfFirst { now < it.end }.coerceAtLeast(0)
+            (zapperProgList.layoutManager as LinearLayoutManager).scrollToPositionWithOffset(liveIdx, 0)
         }
     }
 
@@ -343,14 +350,15 @@ class PlayerActivity : Activity() {
             val c = this@PlayerActivity
             val title = c.txt("", 20, N.TEXT, 500, tag = "p").apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
             val time = c.txt("", 18, N.MUTED, tag = "s", mono = true)
-            val tag = c.txt("", 16, N.INK, 700, tag = "a").apply { background = rr(N.ACCENT, px(10)); setPadding(px(10), px(2), px(10), px(2)) }
+            // Not tagged "a": that convention swaps the text to the same accent blue as this pill's own fill when idle, erasing it.
+            val pill = c.txt("", 16, N.INK, 700).apply { background = rr(N.ACCENT, px(10)); setPadding(px(10), px(2), px(10), px(2)) }
             val row = LinearLayout(c).apply {
                 gravity = Gravity.CENTER_VERTICAL; setPadding(px(16), 0, px(16), 0); focusSkin(px(14), Color.TRANSPARENT, 1.03f)
                 layoutParams = RecyclerView.LayoutParams(-1, px(68)).apply { bottomMargin = px(6) }
                 addView(LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; addView(title); addView(time) }, LinearLayout.LayoutParams(0, -2, 1f))
-                addView(tag, LinearLayout.LayoutParams(-2, -2))
+                addView(pill, LinearLayout.LayoutParams(-2, -2))
             }
-            row.tag = arrayOf<Any?>(title, time, tag, null)
+            row.tag = arrayOf<Any?>(title, time, pill, null)
             return object : RecyclerView.ViewHolder(row) {}
         }
 
