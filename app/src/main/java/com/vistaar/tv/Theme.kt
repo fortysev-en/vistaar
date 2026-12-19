@@ -508,7 +508,7 @@ internal fun Activity.goTo(cls: Class<*>) {
     if (cls == this::class.java) return
     val i = Intent(this, cls)
     if (cls == HomeActivity::class.java) i.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-    startActivity(i); overridePendingTransition(0, 0)
+    startActivity(i)
     if (this !is HomeActivity) finish()
 }
 

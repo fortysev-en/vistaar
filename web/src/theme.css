@@ -3,7 +3,10 @@
 *{box-sizing:border-box}
 html,body{margin:0;width:1920px;height:1080px;overflow:hidden;background:var(--bg);color:var(--text);font-family:Roboto,"Helvetica Neue",Arial,sans-serif}
 #app{position:relative;width:1920px;height:1080px;overflow:hidden}
-.screen{position:absolute;left:0;top:0;width:1920px;height:1080px;overflow:hidden;background:var(--bg)}
+/* Every screen fades+settles in on mount instead of cutting in -- mirrors the Android app's activity_open_enter. */
+.screen{position:absolute;left:0;top:0;width:1920px;height:1080px;overflow:hidden;background:var(--bg);animation:screenin .22s cubic-bezier(.2,.9,.3,1) both}
+@keyframes screenin{from{opacity:0;transform:scale(1.03)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.screen{animation-duration:.01s}}
 .ic{display:inline-flex;align-items:center;justify-content:center;flex:none}.ic svg{display:block}
 .mono{font-family:"Roboto Mono",Consolas,monospace}
 .hide{display:none!important}
