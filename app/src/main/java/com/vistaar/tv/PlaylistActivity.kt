@@ -6,7 +6,6 @@ import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.LinearLayout
-import android.widget.ScrollView
 import android.widget.TextView
 
 /** Custom Playlist M3U: the viewer's own name and link, typed with the on-screen keyboard. The old ones are kept if the new link fails. */
@@ -93,24 +92,26 @@ class PlaylistActivity : Activity(), RemoteText {
                 addView(txt("Settings", 20, N.TEXT2, 500, tag = "p"), LinearLayout.LayoutParams(-2, -2).apply { marginStart = px(8) })
                 setOnClickListener { finish() }
             }, FrameLayout.LayoutParams(-2, px(52)).apply { setMargins(px(96), px(54), 0, 0) })
-            addView(ScrollView(context).apply {
-                isFillViewport = true; clipToPadding = false
+            // Side by side instead of one tall column: the fields+buttons and the keyboard each fit their own
+            // height this way, so the page never needs to scroll.
+            addView(LinearLayout(context).apply {
+                noClip()
                 addView(LinearLayout(context).apply {
                     orientation = LinearLayout.VERTICAL; noClip()
                     addView(txt("Custom Playlist M3U", 48, N.TEXT, 600).apply { letterSpacing = -0.01f })
                     addView(txt("A name and your own M3U link. The name becomes its tab.", 22, N.MUTED), LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(8); bottomMargin = px(20) })
                     addView(nameBox, LinearLayout.LayoutParams(-1, px(72)).apply { bottomMargin = px(12) })
                     addView(box, LinearLayout.LayoutParams(-1, px(104)))
-                    addView(keyboard, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(6) })
                     addView(LinearLayout(context).apply {
                         noClip()
                         addView(use, LinearLayout.LayoutParams(0, -1, 1f))
                         addView(remove, LinearLayout.LayoutParams(0, -1, 1f).apply { marginStart = px(16) })
                         removeBtn = remove
-                    }, LinearLayout.LayoutParams(-1, px(72)).apply { topMargin = px(20) })
-                    addView(status, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(14); bottomMargin = px(30) })
-                }, FrameLayout.LayoutParams(-1, -2))
-            }, FrameLayout.LayoutParams(px(1000), -1).apply { setMargins(px(96), px(150), 0, px(40)) })
+                    }, LinearLayout.LayoutParams(-1, px(72)).apply { topMargin = px(28) })
+                    addView(status, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(14) })
+                }, LinearLayout.LayoutParams(px(820), -2))
+                addView(keyboard, LinearLayout.LayoutParams(px(900), -2).apply { marginStart = px(48) })
+            }, FrameLayout.LayoutParams(-2, -2).apply { setMargins(px(96), px(150), px(96), px(40)) })
         })
         update()
         nameBox.requestFocus()
