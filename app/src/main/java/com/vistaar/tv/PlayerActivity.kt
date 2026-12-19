@@ -83,6 +83,14 @@ class PlayerActivity : Activity() {
     private lateinit var panel: LinearLayout
     private lateinit var panelTitle: TextView
     private lateinit var panelList: RecyclerView
+    private lateinit var zapper: FrameLayout
+    private lateinit var zapperChList: RecyclerView
+    private lateinit var zapperLogo: LogoBox
+    private lateinit var zapperName: TextView
+    private lateinit var zapperNum: TextView
+    private lateinit var zapperWatchLive: View
+    private lateinit var zapperProgList: RecyclerView
+    private lateinit var zapperEmpty: TextView
     private lateinit var errorCard: FrameLayout
     private lateinit var noAudio: TextView
     private lateinit var errTitle: TextView
@@ -101,6 +109,8 @@ class PlayerActivity : Activity() {
     private var program: Program? = null
     private var upcoming: Program? = null
     private var replay: Program? = null // non-null while watching a past programme's catch-up stream instead of this channel's live feed
+    private var zapperCh: Channel? = null // channel the right-hand guide column is currently showing (not necessarily the one playing)
+    private var zapperPrograms: List<Program> = emptyList()
     private var panelItems: List<Item> = emptyList()
     private var panelPick: (Int) -> Unit = {}
     private val ui = Handler(Looper.getMainLooper())
@@ -112,6 +122,7 @@ class PlayerActivity : Activity() {
 
     private val barVisible get() = hud.visibility == View.VISIBLE
     private val panelOpen get() = panel.visibility == View.VISIBLE
+    private val zapperOpen get() = zapper.visibility == View.VISIBLE
     private val errorShown get() = errorCard.visibility == View.VISIBLE
     private val hide = Runnable { if (!panelOpen && !errorShown) hud.animate().alpha(0f).setDuration(300).withEndAction { hud.visibility = View.GONE }.start() }
     private val tick = object : Runnable { override fun run() { if (barVisible) { refreshProgress(); ui.postDelayed(this, 15_000) } } }
@@ -133,7 +144,7 @@ class PlayerActivity : Activity() {
         player = newPlayer()
         audit = intent.getBooleanExtra("audit", false)
         pv = PlayerView(this).apply { useController = false; player = this@PlayerActivity.player }
-        buildOverlay(); buildPanel(); buildError()
+        buildOverlay(); buildPanel(); buildZapper(); buildError()
         noAudio = txt("This stream has no audio", 22, N.TEXT, 500).apply {
             visibility = View.GONE; setPadding(px(26), px(14), px(26), px(14)); background = rr(0xDB16191F.toInt(), px(28), 0x24FFFFFF, px(1))
         }
@@ -142,6 +153,7 @@ class PlayerActivity : Activity() {
             addView(pv, FrameLayout.LayoutParams(-1, -1))
             addView(hud, FrameLayout.LayoutParams(-1, -1))
             addView(panel, FrameLayout.LayoutParams(px(600), -1, Gravity.END).apply { setMargins(0, px(54), px(96), px(54)) })
+            addView(zapper, FrameLayout.LayoutParams(-1, -1))
             addView(noAudio, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply { setMargins(0, px(54), px(96), 0) })
             addView(errorCard, FrameLayout.LayoutParams(-1, -1))
         })
@@ -210,7 +222,7 @@ class PlayerActivity : Activity() {
                     addView(tStart); addView(bar, LinearLayout.LayoutParams(0, px(6), 1f).apply { setMargins(px(20), 0, px(20), 0) }); addView(tEnd)
                 }, LinearLayout.LayoutParams(px(1500), -2).apply { topMargin = px(26) })
                 addView(row, LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(26) })
-                addView(txt("▲ ▼ show guide, then change channel   ·   OK controls   ·   Back to leave", 18, N.MUTED), LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(22) })
+                addView(txt("▲ ▼ channels & guide   ·   OK controls   ·   Back to leave", 18, N.MUTED), LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(22) })
             }, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM).apply { setMargins(px(96), 0, 0, px(54)) })
         }
     }
@@ -223,6 +235,146 @@ class PlayerActivity : Activity() {
             background = rr(0xDB16191F.toInt(), px(24), 0x14FFFFFF, px(1)); setPadding(px(34), px(40), px(34), px(30))
             addView(panelTitle, LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = px(24); marginStart = px(6) })
             addView(panelList, LinearLayout.LayoutParams(-1, 0, 1f))
+        }
+    }
+
+    /** Up/Down's zapper: channels on the left (scroll to browse, OK/click to watch), that channel's today guide
+     *  on the right (OK/click on a past programme plays its catch-up, on the live one watches it). */
+    private fun buildZapper() {
+        zapperChList = RecyclerView(this).apply { layoutManager = LinearLayoutManager(context); adapter = ZapChAdapter(); itemAnimator = null; noClip(); setPadding(px(4), px(4), px(4), px(24)) }
+        zapperLogo = LogoBox(this, 52, 12); zapperName = txt("", 26, N.TEXT, 600); zapperNum = txt("", 20, N.MUTED, mono = true)
+        zapperWatchLive = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL; focusSkin(px(14), N.FILL, 1.03f); setPadding(px(20), 0, px(20), 0)
+            addView(icon(R.drawable.ic_play, 22, N.TEXT, "p"), LinearLayout.LayoutParams(px(22), px(22)))
+            addView(txt("Watch Live", 22, N.TEXT, 600, tag = "p"), LinearLayout.LayoutParams(-2, -2).apply { marginStart = px(12) })
+            setOnClickListener { zapperCh?.let { playZap(it, null) } }
+        }
+        zapperEmpty = txt("No schedule available for this channel.", 20, N.MUTED).apply { visibility = View.GONE }
+        zapperProgList = RecyclerView(this).apply { layoutManager = LinearLayoutManager(context); adapter = ZapProgAdapter(); itemAnimator = null; noClip(); setPadding(px(4), px(4), px(4), px(24)) }
+        val guideCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; noClip()
+            addView(LinearLayout(context).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                addView(zapperLogo, LinearLayout.LayoutParams(px(52), px(52)))
+                addView(LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; addView(zapperName); addView(zapperNum) }, LinearLayout.LayoutParams(-2, -2).apply { marginStart = px(16) })
+            }, LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = px(20) })
+            addView(zapperWatchLive, LinearLayout.LayoutParams(-1, px(64)).apply { bottomMargin = px(16) })
+            addView(FrameLayout(context).apply { noClip(); addView(zapperProgList, FrameLayout.LayoutParams(-1, -1)); addView(zapperEmpty, FrameLayout.LayoutParams(-2, -2)) }, LinearLayout.LayoutParams(-1, 0, 1f))
+        }
+        val card = LinearLayout(this).apply {
+            noClip(); background = rr(0xDB16191F.toInt(), px(24), 0x14FFFFFF, px(1)); setPadding(px(28), px(30), px(28), px(30))
+            addView(zapperChList, LinearLayout.LayoutParams(px(420), -1))
+            addView(guideCol, LinearLayout.LayoutParams(0, -1, 1f).apply { marginStart = px(28) })
+        }
+        zapper = FrameLayout(this).apply {
+            visibility = View.GONE; isClickable = true
+            addView(View(context).apply { setBackgroundColor(0xB3000000.toInt()) }, FrameLayout.LayoutParams(-1, -1))
+            addView(card, FrameLayout.LayoutParams(px(1240), -1).apply { setMargins(px(96), px(54), px(96), px(54)) })
+        }
+    }
+
+    private fun openZapper() {
+        ui.removeCallbacks(hide); hud.visibility = View.GONE
+        zapperChList.adapter?.notifyDataSetChanged()
+        zapper.visibility = View.VISIBLE
+        (zapperChList.layoutManager as LinearLayoutManager).scrollToPositionWithOffset(index, px(160))
+        zapperChList.post { zapperChList.findViewHolderForAdapterPosition(index)?.itemView?.requestFocus() }
+    }
+
+    private fun closeZapper() { zapper.visibility = View.GONE; if (barVisible) bump() }
+
+    /** The right column follows whichever channel is focused on the left, not whichever is actually playing. */
+    private fun loadZapperGuide(ch: Channel) {
+        if (zapperCh?.id == ch.id) return
+        zapperCh = ch; zapperPrograms = emptyList(); zapperProgList.adapter?.notifyDataSetChanged()
+        zapperLogo.bind(ch); zapperName.text = Catalog.label(ch); zapperNum.text = Catalog.numberOf(ch.id).toString()
+        Epg.load(ch.id, 0) { list ->
+            if (zapperCh?.id != ch.id) return@load
+            zapperPrograms = list.sortedBy { it.start }
+            zapperEmpty.visibility = if (zapperPrograms.isEmpty()) View.VISIBLE else View.GONE
+            zapperProgList.adapter?.notifyDataSetChanged()
+        }
+    }
+
+    /** Plays [ch] live, or [p]'s catch-up on it, switching the zap index to it first if it wasn't already playing. */
+    private fun playZap(ch: Channel, p: Program?) {
+        val i = channels.indexOfFirst { it.id == ch.id }; if (i < 0) return
+        fun go() { closeZapper(); if (p != null) { index = i; tuneReplay(p) } else tune(i) }
+        if (replay != null) confirmSwitchToLive { go() } else go()
+    }
+
+    private inner class ZapChAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+        override fun getItemCount() = channels.size
+        override fun onCreateViewHolder(parent: ViewGroup, t: Int): RecyclerView.ViewHolder {
+            val c = this@PlayerActivity
+            val num = c.txt("", 20, N.MUTED, mono = true, tag = "s"); val logo = LogoBox(c, 44, 10)
+            val name = c.txt("", 20, N.TEXT, 600, tag = "p").apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
+            val now = c.txt("", 18, N.MUTED, tag = "s").apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
+            val live = c.liveBadge()
+            val row = LinearLayout(c).apply {
+                gravity = Gravity.CENTER_VERTICAL; setPadding(px(16), 0, px(16), 0); focusSkin(px(14), Color.TRANSPARENT, 1.03f)
+                layoutParams = RecyclerView.LayoutParams(-1, px(76)).apply { bottomMargin = px(6) }
+                addView(num, LinearLayout.LayoutParams(px(40), -2)); addView(logo, LinearLayout.LayoutParams(px(44), px(44)).apply { marginEnd = px(14) })
+                addView(LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; addView(name); addView(now) }, LinearLayout.LayoutParams(0, -2, 1f))
+                addView(live, LinearLayout.LayoutParams(-2, -2).apply { marginStart = px(8) })
+            }
+            val refs = arrayOf<Any?>(num, logo, name, now, live, null)
+            row.tag = refs
+            val skin = row.onFocusChangeListener
+            row.setOnFocusChangeListener { x, f -> skin.onFocusChange(x, f); if (f) (refs[5] as? Channel)?.let { loadZapperGuide(it) } }
+            return object : RecyclerView.ViewHolder(row) {}
+        }
+
+        override fun onBindViewHolder(h: RecyclerView.ViewHolder, p: Int) {
+            val ch = channels[p]; val row = h.itemView
+            @Suppress("UNCHECKED_CAST") val v = row.tag as Array<Any?>
+            v[5] = ch
+            (v[0] as TextView).text = Catalog.numberOf(ch.id).toString(); (v[1] as LogoBox).bind(ch)
+            (v[2] as TextView).text = Catalog.label(ch); (v[3] as TextView).text = langName(ch.lang) + if (ch.hd) " · HD" else ""
+            (v[4] as View).visibility = if (ch.id == channels[index].id) View.VISIBLE else View.GONE
+            Epg.load(ch.id) { list -> if (channels.getOrNull(p)?.id != ch.id) return@load; Epg.now(list)?.let { (v[3] as TextView).text = it.title } }
+            row.setOnClickListener { playZap(ch, null) }
+        }
+    }
+
+    private inner class ZapProgAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+        override fun getItemCount() = zapperPrograms.size
+        override fun onCreateViewHolder(parent: ViewGroup, t: Int): RecyclerView.ViewHolder {
+            val c = this@PlayerActivity
+            val title = c.txt("", 20, N.TEXT, 500, tag = "p").apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
+            val time = c.txt("", 18, N.MUTED, tag = "s", mono = true)
+            val tag = c.txt("", 16, N.INK, 700, tag = "a").apply { background = rr(N.ACCENT, px(10)); setPadding(px(10), px(2), px(10), px(2)) }
+            val row = LinearLayout(c).apply {
+                gravity = Gravity.CENTER_VERTICAL; setPadding(px(16), 0, px(16), 0); focusSkin(px(14), Color.TRANSPARENT, 1.03f)
+                layoutParams = RecyclerView.LayoutParams(-1, px(68)).apply { bottomMargin = px(6) }
+                addView(LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; addView(title); addView(time) }, LinearLayout.LayoutParams(0, -2, 1f))
+                addView(tag, LinearLayout.LayoutParams(-2, -2))
+            }
+            row.tag = arrayOf<Any?>(title, time, tag, null)
+            return object : RecyclerView.ViewHolder(row) {}
+        }
+
+        override fun onBindViewHolder(h: RecyclerView.ViewHolder, p: Int) {
+            val prog = zapperPrograms[p]; val ch = zapperCh ?: return
+            @Suppress("UNCHECKED_CAST") val v = h.itemView.tag as Array<Any?>
+            v[3] = prog
+            val now = System.currentTimeMillis()
+            val airing = now in prog.start until prog.end; val past = prog.end <= now
+            val action = blockAction(prog, airing, past)
+            (v[0] as TextView).text = prog.title; (v[0] as TextView).setTextColor(if (past && action == BlockAction.UNAVAILABLE) N.DIM else N.TEXT)
+            (v[1] as TextView).text = "${fmt(prog.start)} – ${fmt(prog.end)}"
+            (v[2] as TextView).apply {
+                visibility = if (action == BlockAction.LIVE) View.VISIBLE else if (action == BlockAction.CATCHUP) View.VISIBLE else View.GONE
+                text = if (action == BlockAction.LIVE) "LIVE" else "CATCH UP"
+            }
+            h.itemView.setOnClickListener {
+                when (action) {
+                    BlockAction.LIVE -> playZap(ch, null)
+                    BlockAction.CATCHUP -> playZap(ch, prog)
+                    BlockAction.UNAVAILABLE -> toastPill("Catch-up isn't available for this programme", R.drawable.ic_info)
+                    BlockAction.SELECT -> {}
+                }
+            }
         }
     }
 
@@ -566,13 +718,11 @@ class PlayerActivity : Activity() {
     private fun zap(i: Int) { if (replay != null) confirmSwitchToLive { tune(i) } else tune(i) }
 
     override fun onKeyDown(code: Int, e: KeyEvent): Boolean {
-        if (panelOpen || errorShown) return super.onKeyDown(code, e) // let the sheet / error buttons handle focus movement
-        val wasBarVisible = barVisible // before bump(): a hidden guide must not count as showing
+        if (panelOpen || errorShown || zapperOpen) return super.onKeyDown(code, e) // let the sheet / zapper / error buttons handle focus movement
         bump()
         return when (code) {
-            // Up/Down first bring up the guide on the picture; only while it is showing do they change the channel. The remote's CH +/- always change it.
-            KeyEvent.KEYCODE_DPAD_UP -> { if (wasBarVisible) zap(index - 1) else showInfo(); true }
-            KeyEvent.KEYCODE_DPAD_DOWN -> { if (wasBarVisible) zap(index + 1) else showInfo(); true }
+            // Up/Down open the channel + guide zapper instead of changing the channel outright. The remote's CH +/- still zap directly.
+            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> { openZapper(); true }
             KeyEvent.KEYCODE_CHANNEL_UP -> { zap(index - 1); true }
             KeyEvent.KEYCODE_CHANNEL_DOWN -> { zap(index + 1); true }
             // Reaching here means no focused control took the key: bring the hud up and focus its controls.
@@ -593,6 +743,7 @@ class PlayerActivity : Activity() {
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
         when {
+            zapperOpen -> closeZapper()
             panelOpen -> closePanel()
             errorShown -> finish()
             barVisible -> { ui.removeCallbacks(hide); hud.visibility = View.GONE }
