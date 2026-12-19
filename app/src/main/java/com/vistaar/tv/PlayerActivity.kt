@@ -101,6 +101,7 @@ class PlayerActivity : Activity() {
 
     private var channels: List<Channel> = emptyList()
     private var index = 0
+    private var lastIndex = -1 // the channel LAST switches back to -- updated on every real channel change, so pressing it again toggles back
     private var gen = 0 // discards results from superseded zaps
     private var retries = 0
     private var lastId = -1L
@@ -196,9 +197,10 @@ class PlayerActivity : Activity() {
         val guide = control(R.drawable.ic_guide, "Guide", "Programme guide") { startActivity(Intent(this, GuideActivity::class.java).putExtra("id", channels[index].id)) }
         guideBtn = guide
         watchLiveBtn = control(R.drawable.ic_play, "Watch Live", "Watch live") { tune(index) }
+        val last = control(R.drawable.ic_history, "Last", "Switch to last channel") { zapLast() }
         val row = LinearLayout(this).apply {
             noClip(); gravity = Gravity.CENTER_VERTICAL
-            listOf(fav, qualityBtn, audio, aspect, guide, watchLiveBtn).forEachIndexed { i, v ->
+            listOf(fav, qualityBtn, audio, aspect, last, guide, watchLiveBtn).forEachIndexed { i, v ->
                 addView(v, LinearLayout.LayoutParams(-2, px(64)).apply { if (i > 0) marginStart = px(16) })
             }
         }
@@ -326,7 +328,7 @@ class PlayerActivity : Activity() {
     /** Plays [ch] live, or [p]'s catch-up on it, switching the zap index to it first if it wasn't already playing. */
     private fun playZap(ch: Channel, p: Program?) {
         val i = channels.indexOfFirst { it.id == ch.id }; if (i < 0) return
-        fun go() { closeZapper(); if (p != null) { index = i; tuneReplay(p) } else tune(i) }
+        fun go() { closeZapper(); if (p != null) { if (i != index) lastIndex = index; index = i; tuneReplay(p) } else tune(i) }
         if (replay != null) confirmSwitchToLive { go() } else go()
     }
 
@@ -668,7 +670,9 @@ class PlayerActivity : Activity() {
 
     private fun tune(i: Int) {
         ui.removeCallbacks(audioCheck); noAudio.visibility = View.GONE
-        index = (i + channels.size) % channels.size
+        val newIndex = (i + channels.size) % channels.size
+        if (newIndex != index) lastIndex = index
+        index = newIndex
         val ch = channels[index]; val g = ++gen
         if (ch.id != lastId) {
             retries = 0
@@ -754,6 +758,9 @@ class PlayerActivity : Activity() {
     /** Zaps to channel index [i]; while watching catch-up, asks first so an accidental press can't lose the viewer's place. */
     private fun zap(i: Int) { if (replay != null) confirmSwitchToLive { tune(i) } else tune(i) }
 
+    /** LAST: zaps back to the previously-watched channel, same as a real remote's "last channel" button. */
+    private fun zapLast() { if (lastIndex in channels.indices) zap(lastIndex) }
+
     /** A single Up/Down opens the zapper, after a short wait; a second press the same way within it zaps directly instead. */
     private fun handleZapKey(dir: Int) {
         if (zapPressDir == dir) { ui.removeCallbacks(zapOpen); zapPressDir = 0; zap(index + dir) }
@@ -769,6 +776,7 @@ class PlayerActivity : Activity() {
             KeyEvent.KEYCODE_DPAD_DOWN -> { handleZapKey(1); true }
             KeyEvent.KEYCODE_CHANNEL_UP -> { zap(index - 1); true }
             KeyEvent.KEYCODE_CHANNEL_DOWN -> { zap(index + 1); true }
+            KeyEvent.KEYCODE_LAST_CHANNEL -> { zapLast(); true }
             // Reaching here means no focused control took the key: bring the hud up and focus its controls.
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_INFO -> { showInfo(focus = true); true }
             KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> if (!barVisible) { showInfo(focus = true); true } else super.onKeyDown(code, e)
