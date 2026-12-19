@@ -50,6 +50,9 @@ if (!(Promise as any).allSettled) {
 
 installCrashHandler()
 Platform.init()
+// Flags real Tizen hardware for theme.css's perf-sensitive overrides (see the .tizen rules there) -- Tizen's GPU
+// capability varies wildly by model, and the full-screen animations fine on Android/webOS can stall for seconds there.
+if (Platform.isTizen) document.documentElement.classList.add('tizen')
 App.start()
 
 // Fit the 1920x1080 canvas to the window (a no-op on a 1080p TV; handy when testing on a PC).
