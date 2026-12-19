@@ -1,11 +1,13 @@
 import { beginMove, Order } from './reorder'
 import { Catalog } from '../catalog'
+import { Custom } from '../custom'
 import { clear, h, icon, brandMark, fortySevenMark } from '../dom'
 import { focusFirst, focused, install, setFocus, setRoot } from '../nav/focus'
 import type { Action } from '../nav/keys'
 import { Platform } from '../platform'
 import { Store } from '../store'
 import { Session } from '../api'
+import { VERSION } from '../version'
 
 /** Bump when the disclaimer wording changes, to ask everyone again. */
 export const DISCLAIMER_VERSION = 2
@@ -73,7 +75,7 @@ export interface Header { el: HTMLElement; update(): void; firstFocus: HTMLEleme
 /** The header tabs this viewer has, in their saved order. Free-only mode has no Jio channels or guide. */
 export function navTabs(): Array<[string, Name]> {
   const jio = Store.loggedIn
-  const items: Array<[string, Name]> = [['Home', 'home'], ['Jio TV', 'jiotv'], ['Free TV', 'freetv'], ['HD', 'hd'], ['Guide', 'guide'], ['Favourites', 'favs'], ['My Playlist', 'customtv']]
+  const items: Array<[string, Name]> = [['Home', 'home'], ['Jio TV', 'jiotv'], ['Free TV', 'freetv'], ['HD', 'hd'], ['Guide', 'guide'], ['Favourites', 'favs'], [Custom.name, 'customtv']]
   return Order.arrange(items.filter((i) => jio || (i[1] !== 'jiotv' && i[1] !== 'guide')), 'tabs', (i) => i[1])
 }
 
@@ -81,10 +83,12 @@ export function navTabs(): Array<[string, Name]> {
 export function startTab(): Name { const t = navTabs().filter((i) => i[1] === Store.startTab)[0]; return t ? t[1] : 'home' }
 
 export function makeHeader(active: Name): Header {
+  let customPill: HTMLElement | null = null
   const pill = (label: string | null, ic: string | null, to: Name) => {
     const el = h('div', { class: 'pill' + (to === active ? ' on' : '') + (ic ? ' icon' : ''), f: true, 'data-tab': to, onclick: () => { if (to !== active) App.go(to) } }, ic ? icon(ic, 24) : label)
     // Hold OK on a tab to move it with Left/Right; the search button stays first and the order is remembered.
     if (!ic) el.addEventListener('vhold', () => beginMove(el, 'x', 1, () => Order.save('tabs', Array.prototype.slice.call(nav.children, 1).map((c: HTMLElement) => c.getAttribute('data-tab') || ''))))
+    if (to === 'customtv') customPill = el
     return el
   }
   const nav: HTMLElement = h('div', { class: 'nav' }, pill(null, 'search', 'search'), navTabs().map((i) => pill(i[0], null, i[1])))
@@ -93,6 +97,7 @@ export function makeHeader(active: Name): Header {
   const tick = () => { const d = new Date(); let hh = d.getHours(); const ap = hh >= 12 ? 'pm' : 'am'; hh = hh % 12 || 12; clock.textContent = hh + ':' + ('0' + d.getMinutes()).slice(-2) + ' ' + ap }
   tick(); const iv = window.setInterval(() => { if (!document.body.contains(clock)) clearInterval(iv); else tick() }, 15000)
   const update = () => {
+    if (customPill) customPill.textContent = Custom.name // the viewer can rename their playlist without restarting the app
     if (!Session.expired) expiryShown = false
     else if (!expiryShown) window.setTimeout(() => { if (Session.expired && !expiryShown && document.body.contains(clock)) askSignIn() }, 0)
     if (Catalog.scanning) refresh.classList.add('spin'); else refresh.classList.remove('spin')
@@ -156,7 +161,9 @@ function splash(next: () => void) {
     h('div', { class: 'shalo' }),
     h('div', { class: 'smark' }, brandMark(168)),
     h('div', { class: 'sname' }, 'Vistaar'),
+    h('div', { class: 'stag' }, 'Live TV, expanded.'),
     h('div', { class: 'sload' }, h('div', { class: 'sfill' })),
-    h('div', { class: 'smaker' }, fortySevenMark(192))))
+    h('div', { class: 'smaker' }, fortySevenMark(108)),
+    h('div', { class: 'sver' }, 'v' + VERSION)))
   window.setTimeout(next, 2600)
 }

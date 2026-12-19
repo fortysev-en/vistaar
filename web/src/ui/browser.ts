@@ -70,12 +70,12 @@ export function browserScreen(kind: Kind, params?: { focusId?: string }): Screen
     if (kind === 'jio') return Catalog.playableChannels()
     if (kind === 'free') return Catalog.freeChannels()
     if (kind === 'custom') return Catalog.customChannels()
-    return Catalog.playableChannels().filter((c) => c.hd).concat(Catalog.freeChannels().filter((c) => c.hd))
+    return Catalog.playableChannels().filter((c) => c.hd).concat(Catalog.freeChannels().filter((c) => c.hd)).concat(Catalog.customChannels().filter((c) => c.hd))
   }
   function catOf(c: Channel): string {
     if (kind === 'free') return Free.catName(c.lang)
     if (kind === 'custom') return Custom.catName(c.lang)
-    if (kind === 'hd') return c.url ? 'Free TV' : 'Jio TV'
+    if (kind === 'hd') return c.id[0] === 'c' ? Custom.name : c.url ? 'Free TV' : 'Jio TV'
     if (byGenre) return String(GENRES.some((g) => g[0] === c.cat) ? c.cat : 0)
     return String(c.lang)
   }
@@ -93,7 +93,7 @@ export function browserScreen(kind: Kind, params?: { focusId?: string }): Screen
     const keys = Object.keys(counts)
     if (kind === 'free') return Free.cats.filter((c) => counts[c])
     if (kind === 'custom') return Custom.cats.filter((c) => counts[c])
-    if (kind === 'hd') return ['Jio TV', 'Free TV'].filter((c) => counts[c])
+    if (kind === 'hd') return ['Jio TV', 'Free TV', Custom.name].filter((c) => counts[c])
     if (byGenre) return GENRES.map((g) => String(g[0])).concat('0').filter((k) => counts[k])
     return keys.sort((a, b) => (a === '1' ? 0 : a === '6' ? 1 : 2) - (b === '1' ? 0 : b === '6' ? 1 : 2) || counts[b] - counts[a])
   }
@@ -182,8 +182,8 @@ export function browserScreen(kind: Kind, params?: { focusId?: string }): Screen
     pLang.textContent = langName(ch.lang) + (ch.hd ? ' · HD' : '')
     pSub.textContent = Catalog.label(ch) + ' · ' + Catalog.numberOf(ch)
     pTitle.textContent = Catalog.label(ch)
-    pMeta.textContent = ch.url ? (kind === 'hd' ? 'Free TV' : kind === 'custom' ? 'My Playlist' : Free.catName(ch.lang)) + (ch.hd ? ' · HD' : '') + ' · a free stream, availability varies' : ''
-    pDesc.textContent = ch.url ? (kind === 'custom' ? 'A stream from your own custom playlist.' : 'A free stream from the curated Free TV list. Availability varies, and some channels may be offline.') : ''
+    pMeta.textContent = ch.url ? (kind === 'custom' || ch.id[0] === 'c' ? Custom.name : kind === 'hd' ? 'Free TV' : Free.catName(ch.lang)) + (ch.hd ? ' · HD' : '') + ' · a free stream, availability varies' : ''
+    pDesc.textContent = ch.url ? (kind === 'custom' || ch.id[0] === 'c' ? 'A stream from your own custom playlist.' : 'A free stream from the curated Free TV list. Availability varies, and some channels may be offline.') : ''
     pTm.className = 'tm hide'
     if (!ch.url) Epg.load(ch.id).then((l) => {
       if (!preview || preview.id !== ch.id) return

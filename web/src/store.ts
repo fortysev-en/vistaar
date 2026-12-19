@@ -70,6 +70,8 @@ export const Store = {
     return get('customPlaylist')
   },
   set customPlaylistUrl(v: string) { set('customPlaylist', v) },
+  get customPlaylistName() { return get('customPlaylistName') },
+  set customPlaylistName(v: string) { set('customPlaylistName', v) },
 
   audioPref(id: string) { return get('aud.' + id) },
   setAudioPref(id: string, v: string) { set('aud.' + id, v) },

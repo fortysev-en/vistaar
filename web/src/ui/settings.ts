@@ -10,6 +10,7 @@ import { runDiagnostics } from '../remotelog'
 import { Store } from '../store'
 import { LANGUAGES } from '../types'
 import { VERSION } from '../version'
+import { Custom } from '../custom'
 import { App, navTabs, startTab, dialog, exitDialog, type Screen } from './app'
 import { fmtTime, iosSwitch } from './widgets'
 
@@ -32,7 +33,7 @@ export function settingsScreen(p?: { cat?: number }): Screen {
 
   const checked = () => { const t = Number(Store.str('okAt') || 0); return t ? new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) + ', ' + fmtTime(t) : 'never' }
   const langSummary = () => { const l = Store.langs; if (!l.length) return 'All'; const n = l.map((x) => LANGUAGES[x]).filter(Boolean).sort(); return n.length <= 2 ? n.join(', ') : n.length + ' languages' }
-  const customPlaylistName = () => { const u = Store.customPlaylistUrl; return u ? (u.replace(/^https?:\/\//, '').split('/').pop() || u).slice(0, 28) : 'Not set' }
+  const customPlaylistName = () => (Store.customPlaylistUrl ? Custom.name : 'Not set')
 
   async function checkUpdate() {
     updateState = 'Checking…'; render()
