@@ -267,7 +267,10 @@ class PlayerActivity : Activity() {
         val card = LinearLayout(this).apply {
             noClip(); background = rr(N.GLASS, 0); setPadding(px(36), px(36), px(36), px(36))
             addView(zapperChList, LinearLayout.LayoutParams(px(460), -1))
-            addView(zapperGuideCol, LinearLayout.LayoutParams(0, -1, 1f).apply { marginStart = px(32) })
+            // A hairline between the two columns, so "channels" and "this channel's guide" read as two distinct
+            // panels instead of one list that happens to change style partway across.
+            addView(View(this@PlayerActivity).apply { setBackgroundColor(N.HAIR) }, LinearLayout.LayoutParams(px(2), -1).apply { marginStart = px(28) })
+            addView(zapperGuideCol, LinearLayout.LayoutParams(0, -1, 1f).apply { marginStart = px(28) })
         }
         zapper = FrameLayout(this).apply {
             visibility = View.GONE; isClickable = true
@@ -357,8 +360,11 @@ class PlayerActivity : Activity() {
             // Not tagged "a": that convention swaps the text to the same accent blue as this pill's own fill when idle, erasing it.
             val pill = c.txt("", 18, N.INK, 700).apply { background = rr(N.ACCENT, px(10)); setPadding(px(12), px(4), px(12), px(4)) }
             val row = LinearLayout(c).apply {
-                gravity = Gravity.CENTER_VERTICAL; setPadding(px(16), 0, px(16), 0); focusSkin(px(14), Color.TRANSPARENT, 1.03f)
-                layoutParams = RecyclerView.LayoutParams(-1, px(80)).apply { bottomMargin = px(10) }
+                // Idle rows keep a faint card fill (the channel list stays flat text): the schedule side reads as
+                // a list of entries at a glance, not just type that happens to line up, and the two columns read
+                // as two different kinds of list rather than one plain one.
+                gravity = Gravity.CENTER_VERTICAL; setPadding(px(20), 0, px(20), 0); focusSkin(px(14), N.FILL, 1.03f)
+                layoutParams = RecyclerView.LayoutParams(-1, px(80)).apply { bottomMargin = px(12) }
                 addView(LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; addView(title); addView(time) }, LinearLayout.LayoutParams(0, -2, 1f))
                 addView(pill, LinearLayout.LayoutParams(-2, -2))
             }
