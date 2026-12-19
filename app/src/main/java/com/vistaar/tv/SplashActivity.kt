@@ -44,8 +44,11 @@ class SplashActivity : Activity() {
         }
         val mark = BrandMark(this).apply { alpha = 0f; scaleX = 0.84f; scaleY = 0.84f }
         val word = txt("Vistaar", 112, N.TEXT, 700).apply { letterSpacing = 0.05f; alpha = 0f; translationY = px(18).toFloat() }
+        val tagline = txt("Live TV, expanded.", 26, N.MUTED).apply { alpha = 0f; translationY = px(10).toFloat() }
         val bar = LoadBar(this)
         val maker = ImageView(this).apply { setImageResource(R.drawable.brand_wordmark); alpha = 0f }
+        val versionName = try { packageManager.getPackageInfo(packageName, 0).versionName } catch (e: Exception) { null }
+        val version = txt("v$versionName", 20, N.DIM, mono = true).apply { alpha = 0f }
         setContentView(FrameLayout(this).apply {
             setBackgroundColor(N.BG)
             addView(halo, FrameLayout.LayoutParams(px(1200), px(1200), Gravity.CENTER))
@@ -53,17 +56,23 @@ class SplashActivity : Activity() {
                 orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; noClip()
                 addView(mark, LinearLayout.LayoutParams(px(168), px(168)))
                 addView(word, LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(36) })
+                addView(tagline, LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(18) })
             }, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
             addView(bar, FrameLayout.LayoutParams(px(280), px(16), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = px(176) })
-            addView(maker, FrameLayout.LayoutParams(px(240), px(53), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = px(72) })
+            // The maker's own mark, bottom-left, and the running version, bottom-right -- a credit line, not a second logo moment.
+            addView(maker, FrameLayout.LayoutParams(px(108), px(24), Gravity.BOTTOM or Gravity.START).apply { setMargins(px(96), 0, 0, px(64)) })
+            addView(version, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.END).apply { setMargins(0, 0, px(96), px(64)) })
         })
 
-        // The halo blooms, the mark settles in, the word rises and closes up, a light passes over it while the bar fills.
+        // The halo blooms, the mark settles in, the word rises and closes up, the tagline follows, a light
+        // passes over the word while the bar fills.
         val soft = PathInterpolator(0.2f, 0.9f, 0.3f, 1f)
         halo.animate().alpha(1f).scaleX(1.1f).scaleY(1.1f).setDuration(2400).setInterpolator(soft).start()
         mark.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(900).setInterpolator(soft).start()
         word.animate().alpha(1f).translationY(0f).setStartDelay(350).setDuration(800).setInterpolator(soft).start()
+        tagline.animate().alpha(1f).translationY(0f).setStartDelay(550).setDuration(700).setInterpolator(soft).start()
         maker.animate().alpha(1f).setStartDelay(600).setDuration(600).start()
+        version.animate().alpha(1f).setStartDelay(600).setDuration(600).start()
         play(ValueAnimator.ofFloat(0.05f, -0.025f), 350, 900, soft) { word.letterSpacing = it }
         play(ValueAnimator.ofFloat(0f, 1f), 300, LOAD_MS, PathInterpolator(0.4f, 0f, 0.2f, 1f)) { bar.progress = it }
         play(ValueAnimator.ofFloat(0f, 1f), 1150, 1100, PathInterpolator(0.4f, 0f, 0.2f, 1f)) { shine(word, it) }
