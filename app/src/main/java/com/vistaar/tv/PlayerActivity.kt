@@ -290,13 +290,10 @@ class PlayerActivity : Activity() {
     private fun openZapper() {
         ui.removeCallbacks(hide); hud.visibility = View.GONE
         zapperChList.adapter?.notifyDataSetChanged()
-        zapper.alpha = 0f; zapper.visibility = View.VISIBLE
-        // The scrim just fades; the card itself also slides in from the edge, so it reads as a panel opening
-        // rather than the whole screen dimming. Both are deferred past the layout pass below (slideIn does
-        // this itself; the scrim is tied to the same pass via afterLayout), or binding and scrolling a
-        // thousand-plus channel list would eat the animation's first frames and turn the slide into a stutter.
-        zapperCard.slideIn(px(48))
-        zapper.afterLayout { zapper.animate().alpha(1f).setDuration(220).start() }
+        // Up/Down already waits 300ms before opening (see handleZapKey), so this shows up instantly rather than
+        // adding its own animation on top -- any further delay here reads as lag, not polish, on a 1000+ channel list.
+        zapper.alpha = 1f; zapper.visibility = View.VISIBLE
+        zapperCard.translationX = 0f; zapperCard.alpha = 1f
         (zapperChList.layoutManager as LinearLayoutManager).scrollToPositionWithOffset(index, px(160))
         zapperChList.post { zapperChList.findViewHolderForAdapterPosition(index)?.itemView?.requestFocus() }
     }
