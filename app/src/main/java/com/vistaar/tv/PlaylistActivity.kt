@@ -137,8 +137,14 @@ class PlaylistActivity : Activity(), RemoteText {
     private fun apply(playlistName: String, link: String) {
         if (busy) return
         if (!link.startsWith("http://") && !link.startsWith("https://")) { say("The link must start with http:// or https://", true); return }
+        val finalName = playlistName.ifEmpty { "My Playlist" }
+        // Same link as what's already loaded: just rename it, no need to hit the server again (and some
+        // providers reject a second fetch with the same credentials as "already in use").
+        if (link == Store.customPlaylistUrl && Custom.channels.isNotEmpty()) {
+            Store.customPlaylistName = finalName; say("Renamed to ${Custom.name}.", false); return
+        }
         busy = true; say("Loading playlist…", false)
-        Custom.switchTo(link, playlistName.ifEmpty { "My Playlist" }) { err ->
+        Custom.switchTo(link, finalName) { err ->
             busy = false
             if (err == null) say("Loaded ${Custom.channels.size} channels under ${Custom.name}.", false) else say("$err. The previous playlist is still in use.", true)
         }

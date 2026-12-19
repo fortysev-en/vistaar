@@ -70,7 +70,7 @@ class SettingsActivity : Activity() {
         val info = packageManager.getPackageInfo(packageName, 0)
         val jio = Store.loggedIn
         val langSummary = { val l = Store.langs; if (l.isEmpty()) "All" else l.mapNotNull { LANGUAGES[it] }.sorted().let { n -> if (n.size <= 2) n.joinToString(", ") else "${n.size} languages" } }
-        val customPlaylistName = { Store.customPlaylistUrl.let { u -> if (u.isEmpty()) "Not set" else u.removePrefix("https://").removePrefix("http://").substringAfterLast('/').ifEmpty { u.take(28) } } }
+        val customPlaylistName = { Store.customPlaylistUrl.let { u -> if (u.isEmpty()) "Not set" else Custom.name } }
         cats = listOf(
             Cat("Library", R.drawable.ic_channels, "Keep the channel list and your saved channels tidy.") { listOfNotNull(
                 Row("Refresh channels", if (jio) "Re-check which channels your plan includes" else "Reload the free channel list", if (Catalog.scanning) "Checking ${Catalog.scanned}/${Catalog.all.size}" else if (jio) "Checked ${checked()}" else "", 1) { Catalog.start(true); render() },
@@ -169,7 +169,9 @@ class SettingsActivity : Activity() {
                     addView(txt(r.label, 24, if (r.destructive) 0xFFFF6B6B.toInt() else N.TEXT, 500, tag = if (r.destructive) null else "p"))
                     if (r.desc.isNotEmpty()) addView(txt(r.desc, 18, N.MUTED, tag = "s"), LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(4) })
                 }, LinearLayout.LayoutParams(0, -2, 1f))
-                if (r.value.isNotEmpty()) addView(txt(r.value, if (r.kind == 2) 20 else 22, N.MUTED, mono = r.kind == 2, tag = "s"), LinearLayout.LayoutParams(-2, -2).apply { marginStart = px(24) })
+                if (r.value.isNotEmpty()) addView(txt(r.value, if (r.kind == 2) 20 else 22, N.MUTED, mono = r.kind == 2, tag = "s").apply {
+                    maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; maxWidth = px(480)
+                }, LinearLayout.LayoutParams(-2, -2).apply { marginStart = px(24) })
                 if (r.toggle != null) addView(iosSwitch(r.toggle, r.togglePrev ?: r.toggle), LinearLayout.LayoutParams(px(SWITCH_W), px(SWITCH_H)).apply { marginStart = px(14) })
                 else if (r.selected != null) addView(icon(R.drawable.ic_check, 26, N.ACCENT, "a").apply { visibility = if (r.selected) View.VISIBLE else View.INVISIBLE },
                     LinearLayout.LayoutParams(px(26), px(26)).apply { marginStart = px(14) })
