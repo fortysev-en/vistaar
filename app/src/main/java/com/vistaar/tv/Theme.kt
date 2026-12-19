@@ -529,6 +529,7 @@ internal fun startTab(): Pair<String, Class<out Activity>> = navTabs().firstOrNu
 class Header(private val a: Activity, private val current: Class<*>) {
     val view = FrameLayout(a)
     private val refresh: View
+    private var customLabel: TextView? = null
     val firstFocus: View
 
     init {
@@ -543,8 +544,12 @@ class Header(private val a: Activity, private val current: Class<*>) {
             val on = target == current
             return LinearLayout(a).apply {
                 gravity = Gravity.CENTER; focusSkin(a.px(26), if (on) N.SEL else Color.TRANSPARENT, 1.04f)
-                if (label != null) { setPadding(a.px(22), 0, a.px(22), 0); addView(a.txt(label, 22, if (on) N.TEXT else N.MUTED, 500, tag = if (on) "p" else "s")) }
-                else addView(a.icon(iconRes, 24, if (on) N.TEXT else N.MUTED, if (on) "p" else "m"), LinearLayout.LayoutParams(a.px(24), a.px(24)))
+                if (label != null) {
+                    setPadding(a.px(22), 0, a.px(22), 0)
+                    val tv = a.txt(label, 22, if (on) N.TEXT else N.MUTED, 500, tag = if (on) "p" else "s")
+                    if (target == CustomTvActivity::class.java) customLabel = tv
+                    addView(tv)
+                } else addView(a.icon(iconRes, 24, if (on) N.TEXT else N.MUTED, if (on) "p" else "m"), LinearLayout.LayoutParams(a.px(24), a.px(24)))
                 setOnClickListener { a.goTo(target) }
             }
         }
@@ -596,6 +601,7 @@ class Header(private val a: Activity, private val current: Class<*>) {
 
     /** Call from the screen's catalogue listener. */
     fun update() {
+        customLabel?.text = Custom.name // the viewer can rename their playlist without restarting the app
         if (!Api.sessionExpired) expiryShown = false
         else if (!expiryShown) view.post { if (!a.isFinishing && Api.sessionExpired && !expiryShown) a.askSignIn() }
         refresh.animate().cancel()
