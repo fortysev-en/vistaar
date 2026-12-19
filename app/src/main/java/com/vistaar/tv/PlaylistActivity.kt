@@ -6,6 +6,7 @@ import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 
 /** Custom Playlist M3U: the viewer's own name and link, typed with the on-screen keyboard. The old ones are kept if the new link fails. */
@@ -36,11 +37,13 @@ class PlaylistActivity : Activity(), RemoteText {
             gravity = Gravity.CENTER_VERTICAL; setPadding(px(24), px(12), px(24), px(12)); isFocusable = true; isClickable = true
             addView(nameText, LinearLayout.LayoutParams(-1, -2))
             setOnClickListener { editingName = true; update() }
+            setOnFocusChangeListener { v, f -> v.focusScale(f, 1.02f); update() }
         }
         val box = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL; setPadding(px(24), px(12), px(24), px(12)); isFocusable = true; isClickable = true
             addView(urlText, LinearLayout.LayoutParams(-1, -2))
             setOnClickListener { editingName = false; update() }
+            setOnFocusChangeListener { v, f -> v.focusScale(f, 1.02f); update() }
         }
         urlBox = box
         fun key(label: String?, ico: Int?, click: () -> Unit) = FrameLayout(this).apply {
@@ -90,23 +93,27 @@ class PlaylistActivity : Activity(), RemoteText {
                 addView(txt("Settings", 20, N.TEXT2, 500, tag = "p"), LinearLayout.LayoutParams(-2, -2).apply { marginStart = px(8) })
                 setOnClickListener { finish() }
             }, FrameLayout.LayoutParams(-2, px(52)).apply { setMargins(px(96), px(54), 0, 0) })
-            addView(LinearLayout(context).apply {
-                orientation = LinearLayout.VERTICAL; noClip()
-                addView(txt("Custom Playlist M3U", 48, N.TEXT, 600).apply { letterSpacing = -0.01f })
-                addView(txt("A name and your own M3U link. The name becomes its tab.", 22, N.MUTED), LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(8); bottomMargin = px(20) })
-                addView(nameBox, LinearLayout.LayoutParams(-1, px(72)).apply { bottomMargin = px(12) })
-                addView(box, LinearLayout.LayoutParams(-1, px(104)))
-                addView(keyboard, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(6) })
+            addView(ScrollView(context).apply {
+                isFillViewport = true; clipToPadding = false
                 addView(LinearLayout(context).apply {
-                    noClip()
-                    addView(use, LinearLayout.LayoutParams(0, -1, 1f))
-                    addView(remove, LinearLayout.LayoutParams(0, -1, 1f).apply { marginStart = px(16) })
-                    removeBtn = remove
-                }, LinearLayout.LayoutParams(-1, px(72)).apply { topMargin = px(20) })
-                addView(status, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(14) })
-            }, FrameLayout.LayoutParams(px(1000), -1).apply { setMargins(px(96), px(150), 0, 0) })
+                    orientation = LinearLayout.VERTICAL; noClip()
+                    addView(txt("Custom Playlist M3U", 48, N.TEXT, 600).apply { letterSpacing = -0.01f })
+                    addView(txt("A name and your own M3U link. The name becomes its tab.", 22, N.MUTED), LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(8); bottomMargin = px(20) })
+                    addView(nameBox, LinearLayout.LayoutParams(-1, px(72)).apply { bottomMargin = px(12) })
+                    addView(box, LinearLayout.LayoutParams(-1, px(104)))
+                    addView(keyboard, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(6) })
+                    addView(LinearLayout(context).apply {
+                        noClip()
+                        addView(use, LinearLayout.LayoutParams(0, -1, 1f))
+                        addView(remove, LinearLayout.LayoutParams(0, -1, 1f).apply { marginStart = px(16) })
+                        removeBtn = remove
+                    }, LinearLayout.LayoutParams(-1, px(72)).apply { topMargin = px(20) })
+                    addView(status, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(14); bottomMargin = px(30) })
+                }, FrameLayout.LayoutParams(-1, -2))
+            }, FrameLayout.LayoutParams(px(1000), -1).apply { setMargins(px(96), px(150), 0, px(40)) })
         })
         update()
+        nameBox.requestFocus()
     }
 
     private fun type(c: Char) {
@@ -120,8 +127,8 @@ class PlaylistActivity : Activity(), RemoteText {
         nameText.setTextColor(if (name.isEmpty()) N.DIM else N.TEXT)
         urlText.text = url.ifEmpty { "https://" } + if (!editingName && caps) "   ⇧" else ""
         urlText.setTextColor(if (url.isEmpty()) N.DIM else N.TEXT)
-        nameBox.background = rr(N.SURFACE, px(20), if (editingName) 0x995AA9FF.toInt() else N.HAIR, px(2))
-        urlBox.background = rr(N.SURFACE, px(20), if (!editingName) 0x995AA9FF.toInt() else N.HAIR, px(2))
+        nameBox.background = rr(N.SURFACE, px(20), if (nameBox.hasFocus()) N.TEXT else if (editingName) 0x995AA9FF.toInt() else N.HAIR, px(2))
+        urlBox.background = rr(N.SURFACE, px(20), if (urlBox.hasFocus()) N.TEXT else if (!editingName) 0x995AA9FF.toInt() else N.HAIR, px(2))
         removeBtn.visibility = if (Store.customPlaylistUrl.isNotEmpty()) View.VISIBLE else View.GONE
         letterKeys.forEach { (c, tv) -> tv.text = (if (caps) c.uppercaseChar() else c).toString() }
     }

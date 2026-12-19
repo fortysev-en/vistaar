@@ -262,14 +262,14 @@ class PlayerActivity : Activity() {
             addView(FrameLayout(context).apply { noClip(); addView(zapperProgList, FrameLayout.LayoutParams(-1, -1)); addView(zapperEmpty, FrameLayout.LayoutParams(-2, -2)) }, LinearLayout.LayoutParams(-1, 0, 1f))
         }
         val card = LinearLayout(this).apply {
-            noClip(); background = rr(0xDB16191F.toInt(), px(24), 0x14FFFFFF, px(1)); setPadding(px(28), px(30), px(28), px(30))
+            noClip(); background = rr(N.GLASS, 0); setPadding(px(16), px(16), px(16), px(16))
             addView(zapperChList, LinearLayout.LayoutParams(px(420), -1))
             addView(guideCol, LinearLayout.LayoutParams(0, -1, 1f).apply { marginStart = px(28) })
         }
         zapper = FrameLayout(this).apply {
             visibility = View.GONE; isClickable = true
-            addView(View(context).apply { setBackgroundColor(0xB3000000.toInt()) }, FrameLayout.LayoutParams(-1, -1))
-            addView(card, FrameLayout.LayoutParams(px(1240), -1).apply { setMargins(px(96), px(54), px(96), px(54)) })
+            addView(View(context).apply { setBackgroundColor(0x80000000.toInt()) }, FrameLayout.LayoutParams(-1, -1))
+            addView(card, FrameLayout.LayoutParams(px(1240), -1))
         }
     }
 
