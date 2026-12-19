@@ -7,6 +7,7 @@ import type { Channel, Program } from '../types'
 import { App, askSignIn, dialog, type Name, type Screen } from './app'
 import { Session, authFailed } from '../api'
 import { favToast, fmtTime, langName, liveBadge, logoBox, pop, progressBar } from './widgets'
+import { beginMove, Order } from './reorder'
 
 /** Full-screen playback: info overlay, channel zapping with neighbour prefetch, quality/audio sheet, error card. Port of PlayerActivity. */
 
@@ -55,7 +56,13 @@ export function playerScreen(p: Params): Screen {
     App.go('guide', { id: c.id, from: { name: 'player', params: { ...p, id: c.id, replay: replay || undefined } } })
   })
   const watchLiveB = ctl('play', 'Watch Live', () => tune(index))
-  const controls = h('div', { class: 'ctl' }, favB, qualB, audB, aspB, guideB, watchLiveB)
+  // Hold OK on a control to move it with Left/Right, same as the header tabs (app.ts's pill()); order remembered
+  // under its own key so it doesn't collide with "tabs".
+  const ctlIds: Array<[string, HTMLElement]> = [['fav', favB], ['quality', qualB], ['audio', audB], ['fit', aspB], ['guide', guideB], ['watchlive', watchLiveB]]
+  ctlIds.forEach(([id, el]) => el.setAttribute('data-ctl', id))
+  const controls = h('div', { class: 'ctl' }, ...Order.arrange(ctlIds, 'playerControls', (x) => x[0]).map((x) => x[1]))
+  ctlIds.forEach(([, el]) => el.addEventListener('vhold', () => beginMove(el, 'x', 0,
+    () => Order.save('playerControls', Array.prototype.slice.call(controls.children).map((c: HTMLElement) => c.getAttribute('data-ctl') || '')))))
   const live = liveBadge()
   const hud = h('div', { class: 'hud hide' },
     h('div', { class: 'grad' }),
