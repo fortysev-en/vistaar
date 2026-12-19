@@ -77,7 +77,7 @@ internal fun Activity.phoneBottomNav(active: Class<out Activity>): LinearLayout 
         setPadding(dp(8), dp(8), dp(8), dp(16)); background = rr(0xF60E1014.toInt(), 0)
         addView(tab("Home", R.drawable.ic_home, PhoneHomeActivity::class.java))
         addView(tab("Live TV", R.drawable.ic_livetv, PhoneLiveTvActivity::class.java))
-        addView(tab("Guide", R.drawable.ic_guide, null))
-        addView(tab("Favorites", R.drawable.ic_star, null))
+        addView(tab("Guide", R.drawable.ic_guide, PhoneGuideActivity::class.java))
+        addView(tab("Favorites", R.drawable.ic_star, PhoneFavoritesActivity::class.java))
     }
 }

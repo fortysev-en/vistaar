@@ -29,12 +29,12 @@ class PhoneHomeActivity : Activity() {
         favRow = LinearLayout(this).apply { setPadding(dp(20), 0, dp(20), 0) }
         miniBarHost = FrameLayout(this)
 
-        fun section(title: String, link: String, row: LinearLayout): LinearLayout = LinearLayout(this).apply {
+        fun section(title: String, link: String, row: LinearLayout, onLink: () -> Unit): LinearLayout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             addView(LinearLayout(this@PhoneHomeActivity).apply {
                 setPadding(dp(20), 0, dp(20), 0); gravity = Gravity.CENTER_VERTICAL
                 addView(ptxt(title, 18, N.TEXT, 600), LinearLayout.LayoutParams(0, -2, 1f))
-                addView(ptxt(link, 14, N.ACCENT, 500))
+                addView(ptxt(link, 14, N.ACCENT, 500).apply { setOnClickListener { onLink() } })
             }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
             addView(HorizontalScrollView(this@PhoneHomeActivity).apply { isHorizontalScrollBarEnabled = false; addView(row) }, LinearLayout.LayoutParams(-1, -2))
         }
@@ -43,8 +43,8 @@ class PhoneHomeActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(0, dp(104), 0, dp(152))
             addView(HorizontalScrollView(this@PhoneHomeActivity).apply { isHorizontalScrollBarEnabled = false; addView(hero) }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(20) })
-            addView(section("Continue watching", "See all", recentRow), LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(20) })
-            addView(section("Your favourites", "Edit", favRow), LinearLayout.LayoutParams(-1, -2))
+            addView(section("Continue watching", "See all", recentRow) { startActivity(Intent(this@PhoneHomeActivity, PhoneLiveTvActivity::class.java)) }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(20) })
+            addView(section("Your favourites", "Edit", favRow) { startActivity(Intent(this@PhoneHomeActivity, PhoneFavoritesActivity::class.java)) }, LinearLayout.LayoutParams(-1, -2))
         }
 
         val header = LinearLayout(this).apply {

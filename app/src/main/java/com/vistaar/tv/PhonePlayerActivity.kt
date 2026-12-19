@@ -1,6 +1,7 @@
 package com.vistaar.tv
 
 import android.app.Activity
+import android.content.Intent
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.os.Handler
@@ -140,7 +141,11 @@ class PhonePlayerActivity : Activity() {
                 addView(tapCircle(48, fav).apply { background = rr(0x14FFFFFF, dp(24)); setOnClickListener { toggleFav() } })
             }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(16) })
             addView(progTitle, LinearLayout.LayoutParams(-1, -2))
-            addView(progMeta, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6); bottomMargin = dp(16) })
+            addView(progMeta, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
+            addView(ptxt("Schedule", 14, N.TEXT, 500).apply {
+                setPadding(dp(14), 0, dp(14), 0); background = rr(N.SURFACE, dp(20))
+                setOnClickListener { startActivity(Intent(this@PhonePlayerActivity, PhoneGuideActivity::class.java)) }
+            }, LinearLayout.LayoutParams(-2, dp(40)).apply { topMargin = dp(14); bottomMargin = dp(16) })
             addView(upNextRow, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(20) })
             addView(ptxt("More live channels", 16, N.TEXT, 600), LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = dp(6) })
             addView(others, LinearLayout.LayoutParams(-1, -2))
