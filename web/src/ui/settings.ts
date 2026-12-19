@@ -2,7 +2,7 @@ import { GENRES } from '../types'
 import { Order } from './reorder'
 import * as Api from '../api'
 import { Catalog } from '../catalog'
-import { clear, h, icon } from '../dom'
+import { clear, h, icon, fortySevenMark } from '../dom'
 import { focusFirst, setFocus } from '../nav/focus'
 import type { Action } from '../nav/keys'
 import { Platform } from '../platform'
@@ -82,7 +82,7 @@ export function settingsScreen(p?: { cat?: number }): Screen {
   ]
 
   const nav = h('div', { class: 'set-nav' })
-  const title = h('h1'), intro = h('div', { class: 'intro' }), rowsBox = h('div')
+  const title = h('h1'), intro = h('div', { class: 'intro' }), rowsBox = h('div', { class: 'set-rows' })
   const el = h('div', { class: 'screen' },
     h('div', { class: 'set-side' }),
     h('div', { class: 'backp', f: true, onclick: () => App.go('home') }, icon('left', 20), 'Home'),
@@ -106,13 +106,19 @@ export function settingsScreen(p?: { cat?: number }): Screen {
     clear(rowsBox)
     c.rows().forEach((r) => {
       const info = r.kind === 'info'
-      rowsBox.appendChild(h('div', { class: 'srow' + (r.destructive ? ' bad' : ''), f: !info, onclick: () => r.act && r.act() },
+      const row = h('div', { class: 'srow' + (r.destructive ? ' bad' : ''), f: !info, onclick: () => r.act && r.act() },
         h('div', { class: 'l' }, h('div', { class: 'lb p' }, r.label), r.desc ? h('div', { class: 'ds s' }, r.desc) : null),
         r.value ? h('div', { class: 'v s' + (info ? ' mono' : '') }, r.value) : null,
         r.toggle !== undefined ? iosSwitch(r.toggle, r.togglePrev)
           : r.selected !== undefined ? h('span', { class: 'tick a' + (r.selected ? '' : ' off') }, icon('check', 26))
-          : info ? null : h('span', { class: 'chev m' }, icon('right', 18))))
+          : info ? null : h('span', { class: 'chev m' }, icon('right', 18)))
+      // The row list can run longer than the panel (About's wordmark footer included), and set-rows scrolls on
+      // its own -- keep whichever row gets focus actually on screen.
+      row.addEventListener('vfocus', () => row.scrollIntoView({ block: 'nearest' }))
+      rowsBox.appendChild(row)
     })
+    // About: the studio wordmark, same mark/colors as the splash screen and Android's SettingsActivity footer.
+    if (current === cats.length - 1) rowsBox.appendChild(h('div', { class: 'about-foot' }, fortySevenMark(240), h('div', { class: 'af-url' }, 'https://fortyseven.dev')))
     if (rowFocus >= 0 && rowsBox.children[rowFocus]) setFocus(rowsBox.children[rowFocus] as HTMLElement)
     if (focusNav) setFocus(nav.children[current + 1] as HTMLElement)
   }

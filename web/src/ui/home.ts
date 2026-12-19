@@ -4,7 +4,7 @@ import { focused, focusFirst, setFocus } from '../nav/focus'
 import { Store } from '../store'
 import type { Channel } from '../types'
 import { App, makeHeader, type Screen } from './app'
-import { artBg, card, favToast, fmtTime, langName, liveBadge, logoBox, pop, progressBar } from './widgets'
+import { artBg, card, favToast, fmtTime, langName, liveBadge, logoBox, logoTile, pop, progressBar } from './widgets'
 import { Free } from '../free'
 import { buildRows } from '../homerows'
 
@@ -69,7 +69,12 @@ export function homeScreen(p?: { focusId?: string | number; focusRow?: number })
     list.forEach((c) => {
       // Letting the card's own star pop/fade finish before the row rebuilds (sig is forced below, since the
       // Favourites/Recently-watched rows must reflect the change) -- otherwise the rebuild would cut the animation off.
-      const cd = card(c, c.url ? Free.catName(c.lang) : langName(c.lang), () => play(c, rowKey, list), () => { Catalog.toggleFav(c.id); favToast(Catalog.isFav(c.id)); window.setTimeout(() => { sig = ''; render() }, 260) }, tall)
+      // Recently watched (tall=false) keeps the gradient-art card; Favourites + every genre row use Android's
+      // big-logo tile look instead (Theme.kt's LogoTile vs LiveCard).
+      const sub = c.url ? Free.catName(c.lang) : langName(c.lang)
+      const open = () => play(c, rowKey, list)
+      const hold = () => { Catalog.toggleFav(c.id); favToast(Catalog.isFav(c.id)); window.setTimeout(() => { sig = ''; render() }, 260) }
+      const cd = tall ? logoTile(c, sub, open, hold) : card(c, sub, open, hold)
       cd.addEventListener('vfocus', () => reveal(cd, st))
       st.appendChild(cd)
     })

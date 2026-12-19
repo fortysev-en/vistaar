@@ -90,6 +90,15 @@ html,body{margin:0;width:1920px;height:1080px;overflow:hidden;background:var(--b
 .card .tl{position:absolute;left:16px;top:16px}.card .foot{position:absolute;left:16px;right:16px;bottom:14px;display:flex;align-items:center}
 .card .foot .t{margin-left:14px;min-width:0}.card .foot .a1{font-size:22px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.card .foot .a2{font-size:18px;color:var(--text2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .card .star{position:absolute;right:14px;top:14px;color:var(--accent)}
+/* Android's LogoTile (Favourites row + genre rows): a plain logo tile with title/sub below, not the gradient-art
+ * card above -- overrides everything .card sets since .logotile always loses the size/position war otherwise. */
+.card.logotile{width:260px;height:190px;border-radius:0;overflow:visible;background:none;display:flex;flex-direction:column;content-visibility:auto;contain-intrinsic-size:260px 190px}
+.card.logotile .tilebox{position:relative;width:260px;height:146px;border-radius:16px;background:var(--surface2);overflow:hidden}
+.card.logotile .tilebox .logo{width:100% !important;height:100% !important;border-radius:0;background:transparent;padding:18px 16px;box-sizing:border-box;font-size:44px}
+.card.logotile .star{position:absolute;right:10px;top:10px;color:var(--accent)}
+.card.logotile .t{margin-top:12px}
+.card.logotile .a1{font-size:20px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card.logotile .a2{font-size:18px;color:var(--muted);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .grid{position:absolute;left:96px;right:96px;top:170px;bottom:40px;overflow:hidden}.gridin{display:flex;flex-wrap:wrap;padding:8px}.gridin .card{margin:0 32px 32px 0}
 
 .set-side{position:absolute;left:0;top:0;width:640px;height:1080px;background:var(--surface2)}
@@ -97,12 +106,16 @@ html,body{margin:0;width:1920px;height:1080px;overflow:hidden;background:var(--b
 .sitem{height:68px;margin-bottom:6px;padding:0 20px;border-radius:14px;display:flex;align-items:center;font-size:22px;font-weight:500;color:var(--muted)}.sitem .ic{margin-right:18px}.sitem .chev{margin-left:auto}
 .sitem.on{background:var(--sel);color:var(--text)}
 .backp{position:absolute;left:96px;top:54px;height:52px;padding:0 22px 0 16px;border-radius:26px;display:flex;align-items:center;background:var(--surface);color:var(--text2);font-size:20px;font-weight:500}.backp .ic{margin-right:8px}
-.set-main{position:absolute;left:736px;top:150px;right:96px;bottom:54px;overflow:hidden}.set-main h1{font-size:36px;font-weight:600;margin:0}.set-main .intro{font-size:22px;color:var(--muted);margin:8px 0 28px;max-width:880px;line-height:1.25}
+.set-main{position:absolute;left:736px;top:150px;right:96px;bottom:54px;display:flex;flex-direction:column;overflow:hidden}.set-main h1{font-size:36px;font-weight:600;margin:0;flex:none}.set-main .intro{font-size:22px;color:var(--muted);margin:8px 0 28px;max-width:880px;line-height:1.25;flex:none}
+/* The row list (About's wordmark footer included) can run longer than the panel; it scrolls on its own, with
+   each row's own vfocus handler (settings.ts) keeping the focused one in view. */
+.set-rows{flex:1;overflow-y:auto}
 /* 18px side margin: .set-main clips at its own edge and srow used to fill its full width with none, so the
    focus scale(1.03) (growing a ~1088px-wide row by ~16px per side) had nowhere to go but straight into the clip. */
 .srow{min-height:92px;margin:0 18px 8px;padding:14px 28px;border-radius:16px;display:flex;align-items:center;background:var(--surface)}.srow .l{flex:1}.srow .lb{font-size:24px;font-weight:500}.srow .ds{font-size:18px;color:var(--muted);margin-top:4px}
 .srow .v{margin-left:24px;font-size:22px;color:var(--muted);max-width:420px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.srow .v.mono{font-size:20px;font-family:"Roboto Mono",Consolas,monospace}.srow .chev{margin-left:14px;color:var(--muted)}.srow.bad .lb{color:#ff6b6b}
 .focus.srow .v,.focus.srow .ds,.focus.srow .chev{color:var(--ink2)}
+.about-foot{margin:36px 0 0 26px}.about-foot .af-url{font-size:22px;color:var(--text2);margin-top:14px}
 
 .player{background:#000}.player video{position:absolute;left:0;top:0;width:100%;height:100%;background:#000;object-fit:contain}
 .hud{position:absolute;left:0;top:0;width:1920px;height:1080px;transition:opacity .3s}.hud .grad{position:absolute;left:0;right:0;bottom:0;height:620px;background:linear-gradient(180deg,rgba(0,0,0,0),rgba(0,0,0,.62),rgba(0,0,0,.9))}

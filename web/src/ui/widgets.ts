@@ -56,13 +56,26 @@ export function favPulse(star: HTMLElement, fav: boolean) {
 export function progressBar(frac: number): HTMLElement { const b = h('div', { class: 'bar' }, h('i')); (b.firstChild as HTMLElement).style.width = Math.max(0, Math.min(1, frac)) * 100 + '%'; return b }
 
 /** A channel card for strips and grids. [onHold] toggles the favourite. */
-export function card(ch: Channel, sub: string, onOpen: () => void, onHold: () => void, tall = false): HTMLElement {
+export function card(ch: Channel, sub: string, onOpen: () => void, onHold: () => void): HTMLElement {
   const star = h('span', { class: 'star' }, icon('star', 26))
   const upd = (animate = false) => animate ? favPulse(star, Catalog.isFav(ch.id)) : (star.style.display = Catalog.isFav(ch.id) ? '' : 'none')
   upd()
-  const el = h('div', { class: 'card' + (tall ? ' tall' : ''), f: true, 'data-id': ch.id, style: { background: artBg(ch.id) }, onclick: onOpen, onvhold: () => { onHold(); upd(true) } },
+  const el = h('div', { class: 'card', f: true, 'data-id': ch.id, style: { background: artBg(ch.id) }, onclick: onOpen, onvhold: () => { onHold(); upd(true) } },
     h('div', { class: 'shade' }), h('div', { class: 'tl' }, liveBadge()), star,
     h('div', { class: 'foot' }, logoBox(ch, 48), h('div', { class: 't' }, h('div', { class: 'a1' }, Catalog.label(ch)), h('div', { class: 'a2' }, sub))))
+  return el
+}
+
+/** Home's Favourites row and every genre row, matching Android's LogoTile: the channel's real logo filling the
+ * tile on a plain backing, title/sub below it -- not the gradient-art-plus-small-badge look `card()` uses for
+ * Recently watched (Theme.kt's LogoTile vs LiveCard). */
+export function logoTile(ch: Channel, sub: string, onOpen: () => void, onHold: () => void): HTMLElement {
+  const star = h('span', { class: 'star' }, icon('star', 22))
+  const upd = (animate = false) => animate ? favPulse(star, Catalog.isFav(ch.id)) : (star.style.display = Catalog.isFav(ch.id) ? '' : 'none')
+  upd()
+  const el = h('div', { class: 'card logotile', f: true, 'data-id': ch.id, onclick: onOpen, onvhold: () => { onHold(); upd(true) } },
+    h('div', { class: 'tilebox' }, logoBox(ch, 80), star),
+    h('div', { class: 't' }, h('div', { class: 'a1' }, Catalog.label(ch)), h('div', { class: 'a2' }, sub)))
   return el
 }
 
