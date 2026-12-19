@@ -198,9 +198,22 @@ class PlayerActivity : Activity() {
         guideBtn = guide
         watchLiveBtn = control(R.drawable.ic_play, "Watch Live", "Watch live") { tune(index) }
         val last = control(R.drawable.ic_history, "Last", "Switch to last channel") { zapLast() }
+        // Hold OK on a control to move it with Left/Right, same as the header tabs (Theme.kt's Header); the order
+        // is remembered under its own key so it doesn't collide with "tabs".
+        val controls = Order.arrange(listOf("Favourite" to fav, "Quality" to qualityBtn, "Audio" to audio, "Fit" to aspect,
+            "Last" to last, "Guide" to guide, "Watch Live" to watchLiveBtn), "playerControls") { it.first }
         val row = LinearLayout(this).apply {
             noClip(); gravity = Gravity.CENTER_VERTICAL
-            listOf(fav, qualityBtn, audio, aspect, last, guide, watchLiveBtn).forEachIndexed { i, v ->
+            val names = HashMap<View, String>()
+            fun fixMargins() = (0 until childCount).forEach { (getChildAt(it).layoutParams as LinearLayout.LayoutParams).marginStart = if (it == 0) 0 else px(16) }
+            val mover = Mover(KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, 0, { childCount }, { from, to ->
+                val v = getChildAt(from); removeView(v); addView(v, to); fixMargins()
+                Order.save("playerControls", (0 until childCount).mapNotNull { names[getChildAt(it)] })
+            }, { }, px(14), { getChildAt(it) })
+            controls.forEachIndexed { i, (label, v) ->
+                names[v] = label
+                v.setOnLongClickListener { mover.begin(this@PlayerActivity, indexOfChild(v)) }
+                v.setOnKeyListener { _, code, e -> mover.key(indexOfChild(v), code, e) }
                 addView(v, LinearLayout.LayoutParams(-2, px(64)).apply { if (i > 0) marginStart = px(16) })
             }
         }
