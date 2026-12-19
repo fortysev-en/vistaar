@@ -13,6 +13,7 @@ import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
+import android.view.animation.PathInterpolator
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -84,6 +85,7 @@ class PlayerActivity : Activity() {
     private lateinit var panelTitle: TextView
     private lateinit var panelList: RecyclerView
     private lateinit var zapper: FrameLayout
+    private lateinit var zapperCard: View
     private lateinit var zapperChList: RecyclerView
     private lateinit var zapperLogo: LogoBox
     private lateinit var zapperName: TextView
@@ -276,6 +278,7 @@ class PlayerActivity : Activity() {
             addView(View(this@PlayerActivity).apply { setBackgroundColor(N.HAIR) }, LinearLayout.LayoutParams(px(2), -1).apply { marginStart = px(28) })
             addView(zapperGuideCol, LinearLayout.LayoutParams(0, -1, 1f).apply { marginStart = px(28) })
         }
+        zapperCard = card
         zapper = FrameLayout(this).apply {
             visibility = View.GONE; isClickable = true
             addView(View(context).apply { setBackgroundColor(0x80000000.toInt()) }, FrameLayout.LayoutParams(-1, -1))
@@ -286,13 +289,18 @@ class PlayerActivity : Activity() {
     private fun openZapper() {
         ui.removeCallbacks(hide); hud.visibility = View.GONE
         zapperChList.adapter?.notifyDataSetChanged()
-        zapper.alpha = 0f; zapper.visibility = View.VISIBLE; zapper.animate().alpha(1f).setDuration(200).start()
+        zapper.alpha = 0f; zapper.visibility = View.VISIBLE; zapper.animate().alpha(1f).setDuration(220).start()
+        // The scrim just fades; the card itself also slides in from the edge, so it reads as a panel opening
+        // rather than the whole screen dimming.
+        zapperCard.translationX = px(48).toFloat()
+        zapperCard.animate().translationX(0f).setDuration(260).setInterpolator(PathInterpolator(0.2f, 0.9f, 0.3f, 1f)).start()
         (zapperChList.layoutManager as LinearLayoutManager).scrollToPositionWithOffset(index, px(160))
         zapperChList.post { zapperChList.findViewHolderForAdapterPosition(index)?.itemView?.requestFocus() }
     }
 
     private fun closeZapper() {
         zapper.animate().alpha(0f).setDuration(150).withEndAction { zapper.visibility = View.GONE }.start()
+        zapperCard.animate().translationX(px(24).toFloat()).setDuration(150).withEndAction { zapperCard.translationX = 0f }.start()
         if (barVisible) bump()
     }
 
@@ -494,12 +502,17 @@ class PlayerActivity : Activity() {
         panelTitle.text = heading; panelItems = items; panelPick = pick
         panelList.adapter?.notifyDataSetChanged()
         ui.removeCallbacks(hide); panel.visibility = View.VISIBLE
+        panel.alpha = 0f; panel.translationX = px(40).toFloat()
+        panel.animate().alpha(1f).translationX(0f).setDuration(240).setInterpolator(PathInterpolator(0.2f, 0.9f, 0.3f, 1f)).start()
         val sel = items.indexOfFirst { it.checked }.coerceAtLeast(0)
         (panelList.layoutManager as LinearLayoutManager).scrollToPositionWithOffset(sel, px(120))
         panelList.post { panelList.findViewHolderForAdapterPosition(sel)?.itemView?.requestFocus() }
     }
 
-    private fun closePanel() { panel.visibility = View.GONE; if (barVisible) { qualityBtn.requestFocus(); bump() } }
+    private fun closePanel() {
+        panel.animate().alpha(0f).translationX(px(24).toFloat()).setDuration(150).withEndAction { panel.visibility = View.GONE; panel.translationX = 0f }.start()
+        if (barVisible) { qualityBtn.requestFocus(); bump() }
+    }
 
     private fun videoTracks(): List<Track> = player.currentTracks.groups.filter { it.type == C.TRACK_TYPE_VIDEO }
         .flatMap { g -> (0 until g.length).filter { g.isTrackSupported(it) }.map { Track(g.mediaTrackGroup, it, g.getTrackFormat(it)) } }

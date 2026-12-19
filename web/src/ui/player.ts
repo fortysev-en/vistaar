@@ -33,7 +33,7 @@ export function playerScreen(p: Params): Screen {
   const ready = new Map<string, Resolved>()
   let gen = 0, retries = 0, lastId = '', program: Program | null = null, upcoming: Program | null = null
   let replay: Program | null = p.replay || null
-  let hideTimer = 0, tickTimer = 0, aspect = 0
+  let hideTimer = 0, tickTimer = 0, aspect = 0, hudHideT = 0, panelHideT = 0
   const ASPECTS: Array<[string, string]> = [['contain', 'Fit'], ['cover', 'Zoom'], ['fill', 'Stretch']]
   let panelOpen = false, errorShown = false
 
@@ -96,11 +96,13 @@ export function playerScreen(p: Params): Screen {
   // ---- hud
   const hudOn = () => !hud.classList.contains('hide')
   function reveal(sticky: boolean) {
-    clearTimeout(hideTimer); hud.classList.remove('hide'); hud.style.opacity = '1'
+    clearTimeout(hideTimer); clearTimeout(hudHideT); hud.classList.remove('hide'); hud.style.opacity = '1'
     clearInterval(tickTimer); tickTimer = window.setInterval(progress, 15000)
     if (!sticky) hideTimer = window.setTimeout(hideHud, 7000)
   }
-  function hideHud() { if (!panelOpen && !errorShown) { hud.classList.add('hide'); setFocus(null) } }
+  // Instant to show (it's what every single d-pad press triggers, so it must never feel laggy), a soft fade to
+  // leave -- same split Theme.kt uses on Android.
+  function hideHud() { if (!panelOpen && !errorShown) { hud.style.opacity = '0'; hudHideT = window.setTimeout(() => { hud.classList.add('hide'); setFocus(null) }, 300) } }
   function bump() { if (hudOn() && !panelOpen) { clearTimeout(hideTimer); hideTimer = window.setTimeout(hideHud, 7000) } }
   function progress() {
     if (replay) { const d = video.duration; (bar.firstChild as HTMLElement).style.width = (d > 0 ? Math.max(0, Math.min(1, video.currentTime / d)) : 0) * 100 + '%'; return }
@@ -141,11 +143,20 @@ export function playerScreen(p: Params): Screen {
   function openPanel(title: string, items: Array<{ label: string; sub: string; checked: boolean }>, pick: (i: number) => void) {
     panelTitle.textContent = title; clear(panelList)
     items.forEach((it, i) => panelList.appendChild(h('div', { class: 'popt', f: true, onclick: () => pick(i) }, h('div', { class: 'l' }, h('div', { class: 'a1 p' }, it.label), it.sub ? h('div', { class: 'a2 s' }, it.sub) : null), it.checked ? icon('check', 26) : null)))
-    clearTimeout(hideTimer); panelOpen = true; panel.classList.remove('hide')
+    clearTimeout(hideTimer); clearTimeout(panelHideT); panelOpen = true; panel.classList.remove('hide')
+    // Force the "closed" transform to actually render for a frame before animating to open, or the transition
+    // never has a start point to interpolate from (it would just appear already open).
+    panel.style.transition = 'none'; panel.style.opacity = '0'; panel.style.transform = 'translateX(48px)'
+    panel.getBoundingClientRect()
+    panel.style.transition = ''; panel.style.opacity = '1'; panel.style.transform = 'none'
     const sel = Math.max(0, items.findIndex((x) => x.checked))
     setFocus(panelList.children[sel] as HTMLElement)
   }
-  function closePanel() { panelOpen = false; panel.classList.add('hide'); if (hudOn()) { setFocus(qualB); bump() } }
+  function closePanel() {
+    panelOpen = false; panel.style.opacity = '0'; panel.style.transform = 'translateX(24px)'
+    panelHideT = window.setTimeout(() => { panel.classList.add('hide'); panel.style.opacity = ''; panel.style.transform = '' }, 150)
+    if (hudOn()) { setFocus(qualB); bump() }
+  }
   function openQuality() {
     const lv = engine.levels()
     if (!lv.length) { setMeta('No quality options on this channel'); reveal(false); return }
@@ -160,7 +171,8 @@ export function playerScreen(p: Params): Screen {
   }
 
   function showError(t: string, m: string) {
-    errorShown = true; errTitle.textContent = t; errMsg.textContent = m; errCard.classList.remove('hide'); clearTimeout(hideTimer); hud.classList.add('hide'); panel.classList.add('hide'); panelOpen = false
+    errorShown = true; errTitle.textContent = t; errMsg.textContent = m; errCard.classList.remove('hide'); clearTimeout(hideTimer); clearTimeout(hudHideT); clearTimeout(panelHideT)
+    hud.classList.add('hide'); hud.style.opacity = ''; panel.classList.add('hide'); panel.style.opacity = ''; panel.style.transform = ''; panelOpen = false
     setFocus(retryB)
   }
   function hideError() { errorShown = false; errCard.classList.add('hide') }
