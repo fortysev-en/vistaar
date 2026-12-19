@@ -13,7 +13,6 @@ import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
-import android.view.animation.PathInterpolator
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -289,11 +288,13 @@ class PlayerActivity : Activity() {
     private fun openZapper() {
         ui.removeCallbacks(hide); hud.visibility = View.GONE
         zapperChList.adapter?.notifyDataSetChanged()
-        zapper.alpha = 0f; zapper.visibility = View.VISIBLE; zapper.animate().alpha(1f).setDuration(220).start()
+        zapper.alpha = 0f; zapper.visibility = View.VISIBLE
         // The scrim just fades; the card itself also slides in from the edge, so it reads as a panel opening
-        // rather than the whole screen dimming.
-        zapperCard.translationX = px(48).toFloat()
-        zapperCard.animate().translationX(0f).setDuration(260).setInterpolator(PathInterpolator(0.2f, 0.9f, 0.3f, 1f)).start()
+        // rather than the whole screen dimming. Both are deferred past the layout pass below (slideIn does
+        // this itself; the scrim is tied to the same pass via afterLayout), or binding and scrolling a
+        // thousand-plus channel list would eat the animation's first frames and turn the slide into a stutter.
+        zapperCard.slideIn(px(48))
+        zapper.afterLayout { zapper.animate().alpha(1f).setDuration(220).start() }
         (zapperChList.layoutManager as LinearLayoutManager).scrollToPositionWithOffset(index, px(160))
         zapperChList.post { zapperChList.findViewHolderForAdapterPosition(index)?.itemView?.requestFocus() }
     }
@@ -502,8 +503,7 @@ class PlayerActivity : Activity() {
         panelTitle.text = heading; panelItems = items; panelPick = pick
         panelList.adapter?.notifyDataSetChanged()
         ui.removeCallbacks(hide); panel.visibility = View.VISIBLE
-        panel.alpha = 0f; panel.translationX = px(40).toFloat()
-        panel.animate().alpha(1f).translationX(0f).setDuration(240).setInterpolator(PathInterpolator(0.2f, 0.9f, 0.3f, 1f)).start()
+        panel.slideIn(px(40), 240)
         val sel = items.indexOfFirst { it.checked }.coerceAtLeast(0)
         (panelList.layoutManager as LinearLayoutManager).scrollToPositionWithOffset(sel, px(120))
         panelList.post { panelList.findViewHolderForAdapterPosition(sel)?.itemView?.requestFocus() }

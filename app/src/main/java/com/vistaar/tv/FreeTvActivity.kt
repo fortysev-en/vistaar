@@ -139,6 +139,7 @@ open class FreeTvActivity : Activity() {
             addView(body, FrameLayout.LayoutParams(-1, -1).apply { setMargins(px(88), px(160), px(96), px(54)) })
             addView(header.view, header.layoutParams())
         })
+        catList.slideIn(-px(40))
     }
 
     override fun onResume() {

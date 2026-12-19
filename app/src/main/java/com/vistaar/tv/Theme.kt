@@ -22,6 +22,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewOutlineProvider
+import android.view.ViewTreeObserver
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.ImageView
@@ -79,6 +80,22 @@ internal fun View.clipRound(r: Int) {
 }
 
 internal fun ViewGroup.noClip() { clipChildren = false; clipToPadding = false }
+
+/** Runs [block] once this view's next layout pass has completed, instead of now -- so expensive work that
+    layout triggers (binding a long RecyclerView, say) doesn't eat into an animation's first frames and turn
+    a slide into a stutter that only starts moving once the layout work is done. */
+internal fun View.afterLayout(block: () -> Unit) {
+    viewTreeObserver.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
+        override fun onPreDraw(): Boolean { viewTreeObserver.removeOnPreDrawListener(this); block(); return true }
+    })
+}
+
+/** Fades+slides this view in from [fromDx] px (negative starts off its left edge), deferred past the next
+    layout pass via [afterLayout]. */
+internal fun View.slideIn(fromDx: Int, duration: Long = 260) {
+    translationX = fromDx.toFloat(); alpha = 0f
+    afterLayout { animate().translationX(0f).alpha(1f).setDuration(duration).setInterpolator(PathInterpolator(0.2f, 0.9f, 0.3f, 1f)).start() }
+}
 
 /** Focuses the row at [pos] once this pass's layout has placed it -- for jumping focus to a channel just
     returned from (possibly zapped to) in the player, where the row isn't necessarily the one last focused. */
