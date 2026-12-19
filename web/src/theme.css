@@ -79,8 +79,13 @@ html,body{margin:0;width:1920px;height:1080px;overflow:hidden;background:var(--b
 .herobg{position:absolute;left:0;top:0;width:1920px;height:1080px;opacity:0;transition:opacity .18s linear}.herobg.on{opacity:1}
 .hscroll{position:absolute;left:0;top:0;width:1920px;height:1080px;overflow:hidden}
 .hcol{position:absolute;left:0;top:0;width:1920px;padding-top:218px;padding-bottom:80px;transition:transform .2s ease}
-.sec{margin-bottom:28px}.sec h2{font-size:30px;font-weight:600;margin:0 0 12px 96px}.strip{display:flex;padding:8px 96px 12px;overflow:visible}.strip .card{margin-right:32px}
-.card{position:relative;flex:none;width:400px;height:225px;border-radius:16px;overflow:hidden;background:var(--surface2)}
+/* Home's category rows are uncapped (a genre can hold 300+ channels), each channel its own .card -- that's
+   thousands of resident DOM nodes with eager layout/paint cost on weaker TV hardware, most never on screen at
+   once. content-visibility:auto (Samsung's own TV memory guide recommends exactly this for offscreen content)
+   skips layout/paint/compositing for a .card or .sec until it's near the viewport; contain-intrinsic-size keeps
+   scrolling and our own rect-based focus search correct by reserving its real size up front. */
+.sec{margin-bottom:28px;content-visibility:auto;contain-intrinsic-size:1920px 315px}.sec h2{font-size:30px;font-weight:600;margin:0 0 12px 96px}.strip{display:flex;padding:8px 96px 12px;overflow:visible}.strip .card{margin-right:32px}
+.card{position:relative;flex:none;width:400px;height:225px;border-radius:16px;overflow:hidden;background:var(--surface2);content-visibility:auto;contain-intrinsic-size:400px 225px}
 .card .shade{position:absolute;left:0;right:0;top:0;bottom:0;background:linear-gradient(180deg,rgba(7,8,10,0) 40%,rgba(7,8,10,.85))}
 .card .tl{position:absolute;left:16px;top:16px}.card .foot{position:absolute;left:16px;right:16px;bottom:14px;display:flex;align-items:center}
 .card .foot .t{margin-left:14px;min-width:0}.card .foot .a1{font-size:22px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.card .foot .a2{font-size:18px;color:var(--text2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
