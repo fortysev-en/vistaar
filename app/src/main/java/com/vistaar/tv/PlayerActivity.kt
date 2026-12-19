@@ -127,6 +127,10 @@ class PlayerActivity : Activity() {
     private val errorShown get() = errorCard.visibility == View.VISIBLE
     private val hide = Runnable { if (!panelOpen && !errorShown) hud.animate().alpha(0f).setDuration(300).withEndAction { hud.visibility = View.GONE }.start() }
     private val tick = object : Runnable { override fun run() { if (barVisible) { refreshProgress(); ui.postDelayed(this, 15_000) } } }
+    // Up/Down normally open the zapper; a second press in the same direction within this window zaps straight
+    // to the next/previous channel instead, same as CH+/CH-, without waiting for the zapper to open.
+    private var zapPressDir = 0
+    private val zapOpen = Runnable { zapPressDir = 0; openZapper() }
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
@@ -223,7 +227,7 @@ class PlayerActivity : Activity() {
                     addView(tStart); addView(bar, LinearLayout.LayoutParams(0, px(6), 1f).apply { setMargins(px(20), 0, px(20), 0) }); addView(tEnd)
                 }, LinearLayout.LayoutParams(px(1500), -2).apply { topMargin = px(26) })
                 addView(row, LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(26) })
-                addView(txt("▲ ▼ channels & guide   ·   OK controls   ·   Back to leave", 18, N.MUTED), LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(22) })
+                addView(txt("▲ ▼ channels & guide, twice to zap   ·   OK controls   ·   Back to leave", 18, N.MUTED), LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(22) })
             }, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM).apply { setMargins(px(96), 0, 0, px(54)) })
         }
     }
@@ -737,12 +741,19 @@ class PlayerActivity : Activity() {
     /** Zaps to channel index [i]; while watching catch-up, asks first so an accidental press can't lose the viewer's place. */
     private fun zap(i: Int) { if (replay != null) confirmSwitchToLive { tune(i) } else tune(i) }
 
+    /** A single Up/Down opens the zapper, after a short wait; a second press the same way within it zaps directly instead. */
+    private fun handleZapKey(dir: Int) {
+        if (zapPressDir == dir) { ui.removeCallbacks(zapOpen); zapPressDir = 0; zap(index + dir) }
+        else { zapPressDir = dir; ui.removeCallbacks(zapOpen); ui.postDelayed(zapOpen, 300) }
+    }
+
     override fun onKeyDown(code: Int, e: KeyEvent): Boolean {
         if (panelOpen || errorShown || zapperOpen) return super.onKeyDown(code, e) // let the sheet / zapper / error buttons handle focus movement
         bump()
         return when (code) {
             // Up/Down open the channel + guide zapper instead of changing the channel outright. The remote's CH +/- still zap directly.
-            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> { openZapper(); true }
+            KeyEvent.KEYCODE_DPAD_UP -> { handleZapKey(-1); true }
+            KeyEvent.KEYCODE_DPAD_DOWN -> { handleZapKey(1); true }
             KeyEvent.KEYCODE_CHANNEL_UP -> { zap(index - 1); true }
             KeyEvent.KEYCODE_CHANNEL_DOWN -> { zap(index + 1); true }
             // Reaching here means no focused control took the key: bring the hud up and focus its controls.
