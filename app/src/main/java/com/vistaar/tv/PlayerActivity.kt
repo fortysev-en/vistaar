@@ -90,6 +90,7 @@ class PlayerActivity : Activity() {
     private lateinit var zapperNum: TextView
     private lateinit var zapperWatchLive: View
     private lateinit var zapperProgList: RecyclerView
+    private lateinit var zapperGuideCol: LinearLayout
     private lateinit var zapperEmpty: TextView
     private lateinit var errorCard: FrameLayout
     private lateinit var noAudio: TextView
@@ -241,30 +242,32 @@ class PlayerActivity : Activity() {
     /** Up/Down's zapper: channels on the left (scroll to browse, OK/click to watch), that channel's today guide
      *  on the right (OK/click on a past programme plays its catch-up, on the live one watches it). */
     private fun buildZapper() {
-        zapperChList = RecyclerView(this).apply { layoutManager = LinearLayoutManager(context); adapter = ZapChAdapter(); noClip(); setPadding(px(8), px(8), px(8), px(32)) }
-        zapperLogo = LogoBox(this, 52, 12); zapperName = txt("", 26, N.TEXT, 600); zapperNum = txt("", 20, N.MUTED, mono = true)
+        zapperChList = RecyclerView(this).apply { layoutManager = LinearLayoutManager(context); adapter = ZapChAdapter(); noClip(); setPadding(px(16), px(16), px(16), px(40)) }
+        zapperLogo = LogoBox(this, 56, 12); zapperName = txt("", 28, N.TEXT, 600); zapperNum = txt("", 22, N.MUTED, mono = true)
         zapperWatchLive = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL; focusSkin(px(14), N.FILL, 1.03f); setPadding(px(20), 0, px(20), 0)
-            addView(icon(R.drawable.ic_play, 22, N.TEXT, "p"), LinearLayout.LayoutParams(px(22), px(22)))
-            addView(txt("Watch Live", 22, N.TEXT, 600, tag = "p"), LinearLayout.LayoutParams(-2, -2).apply { marginStart = px(12) })
+            addView(icon(R.drawable.ic_play, 24, N.TEXT, "p"), LinearLayout.LayoutParams(px(24), px(24)))
+            addView(txt("Watch Live", 24, N.TEXT, 600, tag = "p"), LinearLayout.LayoutParams(-2, -2).apply { marginStart = px(12) })
             setOnClickListener { zapperCh?.let { playZap(it, null) } }
         }
-        zapperEmpty = txt("No schedule available for this channel.", 20, N.MUTED).apply { visibility = View.GONE }
-        zapperProgList = RecyclerView(this).apply { layoutManager = LinearLayoutManager(context); adapter = ZapProgAdapter(); noClip(); setPadding(px(8), px(8), px(8), px(32)) }
-        val guideCol = LinearLayout(this).apply {
+        zapperEmpty = txt("No schedule available for this channel.", 22, N.MUTED).apply { visibility = View.GONE }
+        zapperProgList = RecyclerView(this).apply { layoutManager = LinearLayoutManager(context); adapter = ZapProgAdapter(); noClip(); setPadding(px(16), px(16), px(16), px(40)) }
+        zapperGuideCol = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; noClip()
             addView(LinearLayout(context).apply {
                 gravity = Gravity.CENTER_VERTICAL
-                addView(zapperLogo, LinearLayout.LayoutParams(px(52), px(52)))
+                addView(zapperLogo, LinearLayout.LayoutParams(px(56), px(56)))
                 addView(LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; addView(zapperName); addView(zapperNum) }, LinearLayout.LayoutParams(-2, -2).apply { marginStart = px(16) })
             }, LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = px(20) })
-            addView(zapperWatchLive, LinearLayout.LayoutParams(-1, px(64)).apply { bottomMargin = px(16) })
-            addView(FrameLayout(context).apply { noClip(); addView(zapperProgList, FrameLayout.LayoutParams(-1, -1)); addView(zapperEmpty, FrameLayout.LayoutParams(-2, -2)) }, LinearLayout.LayoutParams(-1, 0, 1f))
+            addView(zapperWatchLive, LinearLayout.LayoutParams(-1, px(68)).apply { bottomMargin = px(28) })
+            // Not noClip(): it must clip its own children at its own top edge, or a focused row at the top of the
+            // list -- scaled up slightly by focusSkin -- bleeds upward over the Watch Live row above it.
+            addView(FrameLayout(context).apply { addView(zapperProgList, FrameLayout.LayoutParams(-1, -1)); addView(zapperEmpty, FrameLayout.LayoutParams(-2, -2)) }, LinearLayout.LayoutParams(-1, 0, 1f))
         }
         val card = LinearLayout(this).apply {
             noClip(); background = rr(N.GLASS, 0); setPadding(px(36), px(36), px(36), px(36))
-            addView(zapperChList, LinearLayout.LayoutParams(px(420), -1))
-            addView(guideCol, LinearLayout.LayoutParams(0, -1, 1f).apply { marginStart = px(28) })
+            addView(zapperChList, LinearLayout.LayoutParams(px(460), -1))
+            addView(zapperGuideCol, LinearLayout.LayoutParams(0, -1, 1f).apply { marginStart = px(32) })
         }
         zapper = FrameLayout(this).apply {
             visibility = View.GONE; isClickable = true
@@ -291,6 +294,7 @@ class PlayerActivity : Activity() {
         if (zapperCh?.id == ch.id) return
         zapperCh = ch; zapperPrograms = emptyList(); zapperProgList.adapter?.notifyDataSetChanged()
         zapperLogo.bind(ch); zapperName.text = Catalog.label(ch); zapperNum.text = Catalog.numberOf(ch.id).toString()
+        zapperGuideCol.animate().cancel(); zapperGuideCol.alpha = 0.35f; zapperGuideCol.animate().alpha(1f).setDuration(180).start()
         Epg.load(ch.id, 0) { list ->
             if (zapperCh?.id != ch.id) return@load
             zapperPrograms = list.sortedBy { it.start }
@@ -314,14 +318,14 @@ class PlayerActivity : Activity() {
         override fun getItemCount() = channels.size
         override fun onCreateViewHolder(parent: ViewGroup, t: Int): RecyclerView.ViewHolder {
             val c = this@PlayerActivity
-            val num = c.txt("", 20, N.MUTED, mono = true, tag = "s"); val logo = LogoBox(c, 44, 10)
-            val name = c.txt("", 20, N.TEXT, 600, tag = "p").apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
-            val now = c.txt("", 18, N.MUTED, tag = "s").apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
+            val num = c.txt("", 22, N.MUTED, mono = true, tag = "s"); val logo = LogoBox(c, 48, 10)
+            val name = c.txt("", 24, N.TEXT, 600, tag = "p").apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
+            val now = c.txt("", 20, N.MUTED, tag = "s").apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
             val live = c.liveBadge()
             val row = LinearLayout(c).apply {
                 gravity = Gravity.CENTER_VERTICAL; setPadding(px(16), 0, px(16), 0); focusSkin(px(14), Color.TRANSPARENT, 1.03f)
-                layoutParams = RecyclerView.LayoutParams(-1, px(76)).apply { bottomMargin = px(6) }
-                addView(num, LinearLayout.LayoutParams(px(40), -2)); addView(logo, LinearLayout.LayoutParams(px(44), px(44)).apply { marginEnd = px(14) })
+                layoutParams = RecyclerView.LayoutParams(-1, px(88)).apply { bottomMargin = px(10) }
+                addView(num, LinearLayout.LayoutParams(px(44), -2)); addView(logo, LinearLayout.LayoutParams(px(48), px(48)).apply { marginEnd = px(16) })
                 addView(LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; addView(name); addView(now) }, LinearLayout.LayoutParams(0, -2, 1f))
                 addView(live, LinearLayout.LayoutParams(-2, -2).apply { marginStart = px(8) })
             }
@@ -348,13 +352,13 @@ class PlayerActivity : Activity() {
         override fun getItemCount() = zapperPrograms.size
         override fun onCreateViewHolder(parent: ViewGroup, t: Int): RecyclerView.ViewHolder {
             val c = this@PlayerActivity
-            val title = c.txt("", 20, N.TEXT, 500, tag = "p").apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
-            val time = c.txt("", 18, N.MUTED, tag = "s", mono = true)
+            val title = c.txt("", 24, N.TEXT, 500, tag = "p").apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
+            val time = c.txt("", 20, N.MUTED, tag = "s", mono = true)
             // Not tagged "a": that convention swaps the text to the same accent blue as this pill's own fill when idle, erasing it.
-            val pill = c.txt("", 16, N.INK, 700).apply { background = rr(N.ACCENT, px(10)); setPadding(px(10), px(2), px(10), px(2)) }
+            val pill = c.txt("", 18, N.INK, 700).apply { background = rr(N.ACCENT, px(10)); setPadding(px(12), px(4), px(12), px(4)) }
             val row = LinearLayout(c).apply {
                 gravity = Gravity.CENTER_VERTICAL; setPadding(px(16), 0, px(16), 0); focusSkin(px(14), Color.TRANSPARENT, 1.03f)
-                layoutParams = RecyclerView.LayoutParams(-1, px(68)).apply { bottomMargin = px(6) }
+                layoutParams = RecyclerView.LayoutParams(-1, px(80)).apply { bottomMargin = px(10) }
                 addView(LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; addView(title); addView(time) }, LinearLayout.LayoutParams(0, -2, 1f))
                 addView(pill, LinearLayout.LayoutParams(-2, -2))
             }
@@ -369,8 +373,10 @@ class PlayerActivity : Activity() {
             val now = System.currentTimeMillis()
             val airing = now in prog.start until prog.end; val past = prog.end <= now
             val action = blockAction(prog, airing, past)
-            (v[0] as TextView).text = prog.title; (v[0] as TextView).setTextColor(if (past && action == BlockAction.UNAVAILABLE) N.DIM else N.TEXT)
-            (v[1] as TextView).text = "${fmt(prog.start)} – ${fmt(prog.end)}"
+            val unavailable = action == BlockAction.UNAVAILABLE
+            (v[0] as TextView).text = prog.title; (v[0] as TextView).setTextColor(if (unavailable) N.DIM else N.TEXT)
+            (v[1] as TextView).text = "${fmt(prog.start)} – ${fmt(prog.end)}"; (v[1] as TextView).setTextColor(if (unavailable) N.DIM else N.MUTED)
+            h.itemView.alpha = if (unavailable) 0.5f else 1f
             (v[2] as TextView).apply {
                 visibility = if (action == BlockAction.LIVE) View.VISIBLE else if (action == BlockAction.CATCHUP) View.VISIBLE else View.GONE
                 text = if (action == BlockAction.LIVE) "LIVE" else "CATCH UP"
