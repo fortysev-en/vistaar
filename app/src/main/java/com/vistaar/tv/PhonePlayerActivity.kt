@@ -1,0 +1,235 @@
+package com.vistaar.tv
+
+import android.app.Activity
+import android.graphics.drawable.GradientDrawable
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.view.Gravity
+import android.view.View
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.datasource.HttpDataSource
+import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.DefaultRenderersFactory
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.PlayerView
+
+/**
+ * Vistaar for Android phone: the live player. Port of M5 (portrait). Reuses Streams.resolve()/source() -- the same
+ * DRM/HLS/DASH logic the TV player and preview panel already use -- rather than inventing a second playback path;
+ * only the DRM-retry/decoder-rebuild policy below is trimmed from PlayerActivity's (no catch-up here, live only).
+ */
+class PhonePlayerActivity : Activity() {
+    private val DRM_ERROR_CODES = setOf(
+        PlaybackException.ERROR_CODE_DRM_UNSPECIFIED, PlaybackException.ERROR_CODE_DRM_SCHEME_UNSUPPORTED,
+        PlaybackException.ERROR_CODE_DRM_PROVISIONING_FAILED, PlaybackException.ERROR_CODE_DRM_CONTENT_ERROR,
+        PlaybackException.ERROR_CODE_DRM_LICENSE_ACQUISITION_FAILED, PlaybackException.ERROR_CODE_DRM_DISALLOWED_OPERATION,
+        PlaybackException.ERROR_CODE_DRM_SYSTEM_ERROR, PlaybackException.ERROR_CODE_DRM_DEVICE_REVOKED, PlaybackException.ERROR_CODE_DRM_LICENSE_EXPIRED,
+    )
+    private val DECODER_ERROR_CODES = setOf(
+        PlaybackException.ERROR_CODE_DECODER_INIT_FAILED, PlaybackException.ERROR_CODE_DECODER_QUERY_FAILED,
+        PlaybackException.ERROR_CODE_DECODING_FAILED, PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES,
+    )
+
+    private var channels: List<Channel> = emptyList()
+    private var index = 0
+    private var gen = 0
+    private var retries = 0
+    private var program: Program? = null
+    private var upNext: Program? = null
+    private val ui = Handler(Looper.getMainLooper())
+    private lateinit var player: ExoPlayer
+    private lateinit var pv: PlayerView
+    private lateinit var art: ArtView
+    private lateinit var logo: PhoneLogo
+    private lateinit var name: TextView
+    private lateinit var num: TextView
+    private lateinit var fav: ImageView
+    private lateinit var progTitle: TextView
+    private lateinit var progMeta: TextView
+    private lateinit var liveBadge: View
+    private lateinit var bar: Bar
+    private lateinit var upNextRow: LinearLayout
+    private lateinit var upNextTitle: TextView
+    private lateinit var upNextEnd: TextView
+    private lateinit var others: LinearLayout
+    private lateinit var errorCard: FrameLayout
+    private lateinit var errMsg: TextView
+
+    private fun newPlayer(): ExoPlayer = ExoPlayer.Builder(this, DefaultRenderersFactory(this).setEnableDecoderFallback(true))
+        .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(15_000, 50_000, 1_000, 2_000).build()).build().apply {
+            playWhenReady = true; volume = 1f
+            addListener(object : Player.Listener {
+                override fun onRenderedFirstFrame() { pv.animate().alpha(1f).setDuration(200).start() }
+                override fun onPlayerError(e: PlaybackException) {
+                    val http = e.cause as? HttpDataSource.InvalidResponseCodeException
+                    RemoteLog.e("phone player error ${e.errorCodeName}: ${e.cause} http=${http?.responseCode}")
+                    val g = gen
+                    if (e.errorCode in DECODER_ERROR_CODES) { recreatePlayer(); return }
+                    if (e.errorCode in DRM_ERROR_CODES && retries++ < 4) { ui.postDelayed({ if (g == gen) tune(index) }, 600); return }
+                    showError("${channels.getOrNull(index)?.name ?: "This channel"} can't be played right now. Check your connection and try again.")
+                }
+            })
+        }
+
+    private fun recreatePlayer() {
+        player.release(); player = newPlayer(); pv.player = player; retries = 0; tune(index)
+    }
+
+    override fun onCreate(b: Bundle?) {
+        super.onCreate(b)
+        Store.init(this)
+        val want = intent.getLongExtra("id", -1)
+        val ids = intent.getLongArrayExtra("ids")
+        channels = if (ids != null) { val byId = (Catalog.all + Free.shown + Custom.shown).associateBy { it.id }; ids.toList().mapNotNull { byId[it] } }
+            else Catalog.playableChannels().ifEmpty { Catalog.freeChannels() }
+        index = channels.indexOfFirst { it.id == want }.coerceAtLeast(0)
+        if (channels.isEmpty()) { finish(); return }
+
+        player = newPlayer()
+        art = ArtView(this)
+        pv = PlayerView(this).apply { useController = false; alpha = 0f; player = this@PhonePlayerActivity.player }
+
+        val back = tapCircle(48, picon(R.drawable.ic_left, 22)).apply { setOnClickListener { finish() } }
+        val cast = tapCircle(48, picon(R.drawable.ic_cast, 20)).apply { setOnClickListener { android.widget.Toast.makeText(this@PhonePlayerActivity, "No TV found nearby", android.widget.Toast.LENGTH_SHORT).show() } }
+        val prev = tapCircle(48, picon(R.drawable.ic_left, 20)).apply { background = rr(0x59000000.toInt(), dp(24)); setOnClickListener { tune(index - 1) } }
+        val next = tapCircle(48, picon(R.drawable.ic_right, 20)).apply { background = rr(0x59000000.toInt(), dp(24)); setOnClickListener { tune(index + 1) } }
+        liveBadge = ptxt("LIVE", 10, N.TEXT, 700).apply { setPadding(dp(6), dp(1), dp(6), dp(1)); background = rr(N.LIVE, dp(5)) }
+        bar = Bar(this, dp(2))
+
+        val video = FrameLayout(this).apply {
+            setBackgroundColor(N.BG)
+            addView(art, FrameLayout.LayoutParams(-1, -1))
+            addView(pv, FrameLayout.LayoutParams(-1, -1))
+            addView(View(this@PhonePlayerActivity).apply { background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0x8C000000.toInt(), 0, 0, 0x99000000.toInt())) }, FrameLayout.LayoutParams(-1, -1))
+            addView(LinearLayout(this@PhonePlayerActivity).apply { gravity = Gravity.CENTER_VERTICAL; addView(back); addView(View(this@PhonePlayerActivity), LinearLayout.LayoutParams(0, 0, 1f)); addView(cast) },
+                FrameLayout.LayoutParams(-1, -2, Gravity.TOP).apply { topMargin = dp(40) })
+            addView(prev, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_VERTICAL or Gravity.START).apply { marginStart = dp(4) })
+            addView(next, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_VERTICAL or Gravity.END).apply { marginEnd = dp(4) })
+            addView(LinearLayout(this@PhonePlayerActivity).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                addView(liveBadge); addView(bar, LinearLayout.LayoutParams(0, dp(3), 1f).apply { marginStart = dp(10); marginEnd = dp(10) })
+            }, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM).apply { setMargins(dp(16), 0, dp(16), dp(10)) })
+            layoutParams = LinearLayout.LayoutParams(-1, dp(260))
+        }
+
+        logo = PhoneLogo(this, 44, 12); name = ptxt("", 15, N.TEXT, 600); num = ptxt("", 12, N.MUTED, mono = true)
+        fav = picon(R.drawable.ic_star_outline, 22, N.TEXT)
+        progTitle = ptxt("", 24, N.TEXT, 600)
+        progMeta = ptxt("", 14, N.MUTED)
+        upNextTitle = ptxt("", 14, N.TEXT, 500)
+        upNextEnd = ptxt("", 12, N.MUTED, mono = true)
+        others = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        upNextRow = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL; setPadding(dp(14), dp(12), dp(14), dp(12)); background = rr(0xFF111318.toInt(), dp(16))
+            addView(ptxt("UP NEXT", 11, N.DIM, 600)); addView(upNextTitle, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(12) }); addView(upNextEnd)
+        }
+
+        val info = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(16), dp(20), dp(24))
+            addView(LinearLayout(this@PhonePlayerActivity).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                addView(logo, LinearLayout.LayoutParams(dp(44), dp(44)))
+                addView(LinearLayout(this@PhonePlayerActivity).apply { orientation = LinearLayout.VERTICAL; addView(name); addView(num) }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(12) })
+                addView(tapCircle(48, fav).apply { background = rr(0x14FFFFFF, dp(24)); setOnClickListener { toggleFav() } })
+            }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(16) })
+            addView(progTitle, LinearLayout.LayoutParams(-1, -2))
+            addView(progMeta, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6); bottomMargin = dp(16) })
+            addView(upNextRow, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(20) })
+            addView(ptxt("More live channels", 16, N.TEXT, 600), LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = dp(6) })
+            addView(others, LinearLayout.LayoutParams(-1, -2))
+        }
+
+        errMsg = ptxt("", 15, N.TEXT2).apply { gravity = Gravity.CENTER }
+        errorCard = FrameLayout(this).apply {
+            visibility = View.GONE; setBackgroundColor(0xE6070809.toInt())
+            addView(LinearLayout(this@PhonePlayerActivity).apply {
+                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
+                addView(ptxt("Playback error", 20, N.TEXT, 600))
+                addView(errMsg, LinearLayout.LayoutParams(dp(280), -2).apply { topMargin = dp(10) })
+                addView(ptxt("Try again", 16, N.INK, 600).apply {
+                    setPadding(dp(20), dp(12), dp(20), dp(12)); background = rr(N.TEXT, dp(20)); isClickable = true; setOnClickListener { tune(index) }
+                }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(20) })
+            }, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
+        }
+
+        setContentView(FrameLayout(this).apply {
+            setBackgroundColor(N.BG)
+            addView(LinearLayout(this@PhonePlayerActivity).apply { orientation = LinearLayout.VERTICAL; addView(video); addView(ScrollView(this@PhonePlayerActivity).apply { addView(info) }) }, FrameLayout.LayoutParams(-1, -1))
+            addView(errorCard, FrameLayout.LayoutParams(-1, -1))
+        })
+        tune(index)
+    }
+
+    private fun toggleFav() {
+        val ch = channels[index]; Catalog.toggleFav(ch.id); paintFav(ch)
+    }
+    private fun paintFav(ch: Channel) {
+        val on = Catalog.isFav(ch.id)
+        fav.setImageResource(if (on) R.drawable.ic_star else R.drawable.ic_star_outline)
+        fav.setColorFilter(if (on) N.ACCENT else N.TEXT)
+    }
+
+    private fun bindChannel(ch: Channel) {
+        art.setStyle(ch.id.toInt()); logo.bind(ch)
+        name.text = Catalog.label(ch); num.text = Catalog.numberOf(ch.id).let { if (it > 0) it.toString() + " \u00b7 " else "" } + langName(ch.lang) + (if (ch.hd) " \u00b7 HD" else "")
+        paintFav(ch)
+        others.removeAllViews()
+        channels.indices.filter { it != index }.take(4).forEach { i -> others.addView(otherRow(channels[i], i)) }
+    }
+
+    private fun otherRow(c: Channel, i: Int): View {
+        val a = ArtView(this, c.id.toInt())
+        val title = ptxt("", 14, N.TEXT, 600).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
+        Epg.load(c.id) { list -> title.text = Epg.now(list)?.title ?: "Off air" }
+        return LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL; setPadding(dp(4), dp(8), dp(4), dp(8)); isClickable = true; setOnClickListener { tune(i) }
+            addView(FrameLayout(this@PhonePlayerActivity).apply { clipRound(dp(10)); addView(a, FrameLayout.LayoutParams(-1, -1)) }, LinearLayout.LayoutParams(dp(88), dp(50)))
+            addView(LinearLayout(this@PhonePlayerActivity).apply { orientation = LinearLayout.VERTICAL; addView(title); addView(ptxt(Catalog.label(c), 12, N.MUTED)) }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(12) })
+        }
+    }
+
+    private fun showError(msg: String) { errorCard.visibility = View.VISIBLE; errMsg.text = msg }
+    private fun hideError() { errorCard.visibility = View.GONE }
+
+    private fun tune(i: Int) {
+        index = (i + channels.size) % channels.size
+        val ch = channels[index]; val g = ++gen
+        retries = 0; hideError(); pv.alpha = 0f
+        bindChannel(ch)
+        Thread {
+            try {
+                val r = Streams.resolve(ch)
+                runOnUiThread {
+                    if (g != gen) return@runOnUiThread
+                    program = r.cur; upNext = r.nxt; Catalog.pushRecent(ch.id)
+                    player.setMediaSource(Streams.source(ch, r.play, r.cur?.srno ?: 0)); player.prepare()
+                    val p = r.cur
+                    progTitle.text = p?.title ?: ch.name
+                    progMeta.text = if (p != null) "${fmtTime(p.start)} \u2013 ${fmtTime(p.end)}" else ""
+                    liveBadge.visibility = if (p != null) View.VISIBLE else View.GONE
+                    bar.progress = if (p != null) ((System.currentTimeMillis() - p.start).toFloat() / (p.end - p.start).coerceAtLeast(1)).coerceIn(0f, 1f) else 0f
+                    val nxt = r.nxt
+                    upNextRow.visibility = if (nxt != null) View.VISIBLE else View.GONE
+                    upNextTitle.text = nxt?.title ?: ""; upNextEnd.text = nxt?.let { fmtTime(it.end) } ?: ""
+                }
+            } catch (e: Exception) {
+                runOnUiThread { if (g == gen) showError("${ch.name} can't be played right now. It may not be part of your plan, or the broadcaster is off air.\n(${e.message?.take(90)})") }
+            }
+        }.start()
+    }
+
+    private fun fmtTime(t: Long): String {
+        val d = java.util.Date(t); val f = java.text.SimpleDateFormat("h:mm a", java.util.Locale.US); return f.format(d)
+    }
+
+    override fun onPause() { super.onPause(); player.pause() }
+    override fun onResume() { super.onResume(); player.play() }
+    override fun onDestroy() { super.onDestroy(); player.release() }
+}

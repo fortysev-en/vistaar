@@ -99,9 +99,16 @@ class SplashActivity : Activity() {
     override fun onResume() { super.onResume(); ui.postDelayed(go, 2600) }
     override fun onPause() { super.onPause(); ui.removeCallbacks(go) }
 
+    /** A real TV box reports UI_MODE_TYPE_TELEVISION; everything else (phones, tablets) gets the touch UI instead
+     * of the D-pad/Leanback one -- one APK, one launcher, routed here so nothing upstream needs to know which. */
+    private val isTv get() = (getSystemService(UI_MODE_SERVICE) as android.app.UiModeManager).currentModeType == android.content.res.Configuration.UI_MODE_TYPE_TELEVISION
+
     private fun next() {
         if (Store.disclaimerV < DisclaimerActivity.VERSION) startActivity(Intent(this, DisclaimerActivity::class.java))
-        else {
+        else if (!isTv) {
+            if (!Store.hasAccess) Store.freeOnly = true
+            startActivity(Intent(this, PhoneHomeActivity::class.java))
+        } else {
             if (!Store.hasAccess) Store.freeOnly = true // Jio sign-in lives in Settings; nothing to sign in to here
             val home = Intent(this, HomeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
             // The app opens on the tab chosen in Settings, Startup. Home stays underneath, so Back from that tab goes to Home.

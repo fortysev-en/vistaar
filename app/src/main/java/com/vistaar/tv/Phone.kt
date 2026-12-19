@@ -1,0 +1,83 @@
+package com.vistaar.tv
+
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.graphics.Typeface
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.View
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
+import android.widget.Toast
+
+/**
+ * Shared building blocks for the phone UI (Home/Live TV/Player), separate from the TV app's Theme.kt: the TV's
+ * px() scales everything against a fixed 1920-wide virtual screen, which is meaningless on a phone -- here sizes
+ * are real dp, like any ordinary Android phone app.
+ */
+internal fun Context.ptxt(s: CharSequence, sizeSp: Int, color: Int = N.TEXT, weight: Int = 400, mono: Boolean = false) =
+    TextView(this).apply {
+        text = s; setTextSize(TypedValue.COMPLEX_UNIT_SP, sizeSp.toFloat()); setTextColor(color)
+        typeface = if (mono) Typeface.MONOSPACE else Typeface.create("sans-serif" + if (weight >= 600) "-medium" else "", if (weight >= 700) Typeface.BOLD else Typeface.NORMAL)
+    }
+
+internal fun Context.picon(res: Int, sizeDp: Int, color: Int = N.TEXT) =
+    ImageView(this).apply { setImageResource(res); setColorFilter(color); minimumWidth = dp(sizeDp); minimumHeight = dp(sizeDp) }
+
+/** A round touch target with a ripple and centered content, the phone equivalent of the TV's focusSkin() rings. */
+internal fun Context.tapCircle(sizeDp: Int, content: View): FrameLayout = FrameLayout(this).apply {
+    isClickable = true; isFocusable = true; background = rr(0, dp(sizeDp / 2))
+    val tv = TypedValue(); theme.resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, tv, true)
+    foreground = androidx.core.content.ContextCompat.getDrawable(this@tapCircle, tv.resourceId)
+    addView(content, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
+    layoutParams = LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp))
+}
+
+/** Channel monogram: the real logo if it loads, else a flat colour tile with the channel's initials -- same idea as
+ * the TV's LogoBox, sized in dp instead of px(). */
+internal class PhoneLogo(ctx: Context, sizeDp: Int, radiusDp: Int, fill: Int = 0xFF1B1F27.toInt()) : FrameLayout(ctx) {
+    private val img = ImageView(ctx).apply { scaleType = ImageView.ScaleType.FIT_CENTER; setPadding(ctx.dp(sizeDp / 8), ctx.dp(sizeDp / 10), ctx.dp(sizeDp / 8), ctx.dp(sizeDp / 10)) }
+    private val ini = ctx.ptxt("", (sizeDp / 3).coerceAtLeast(10), N.TEXT, 700).apply { gravity = Gravity.CENTER }
+    init { background = rr(fill, ctx.dp(radiusDp)); clipRound(ctx.dp(radiusDp)); addView(ini, LayoutParams(-1, -1)); addView(img, LayoutParams(-1, -1)) }
+    fun bind(ch: Channel) {
+        ini.text = ch.name.split(' ').filter { it.isNotEmpty() }.take(2).joinToString("") { it.first().uppercase() }
+        ini.visibility = View.VISIBLE
+        Images.load(img, ch.logo) { shown -> if (shown) ini.visibility = View.GONE }
+    }
+}
+
+/** Bottom tab bar: Home / Live TV / Guide / Favorites. Guide and Favorites aren't built for phone yet. */
+internal fun Activity.phoneBottomNav(active: Class<out Activity>): LinearLayout {
+    fun tab(label: String, icon: Int, cls: Class<out Activity>?): LinearLayout {
+        val on = cls == active
+        val col = if (on) N.ACCENT else N.MUTED
+        val badge = FrameLayout(this).apply {
+            if (on) background = rr(0x2E5AA9FF, dp(15))
+            addView(picon(icon, 22, col), FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
+            layoutParams = LinearLayout.LayoutParams(dp(56), dp(30))
+        }
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
+            isClickable = true; isFocusable = true
+            val tv = TypedValue(); theme.resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, tv, true)
+            foreground = androidx.core.content.ContextCompat.getDrawable(this@phoneBottomNav, tv.resourceId)
+            addView(badge, LinearLayout.LayoutParams(-2, -2))
+            addView(ptxt(label, 12, col, if (on) 600 else 500), LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(4) })
+            layoutParams = LinearLayout.LayoutParams(0, -1, 1f)
+            setOnClickListener {
+                if (cls == null) Toast.makeText(this@phoneBottomNav, "$label is coming soon", Toast.LENGTH_SHORT).show()
+                else if (cls != this@phoneBottomNav::class.java) { startActivity(Intent(this@phoneBottomNav, cls).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)); finish() }
+            }
+        }
+    }
+    return LinearLayout(this).apply {
+        setPadding(dp(8), dp(8), dp(8), dp(16)); background = rr(0xF60E1014.toInt(), 0)
+        addView(tab("Home", R.drawable.ic_home, PhoneHomeActivity::class.java))
+        addView(tab("Live TV", R.drawable.ic_livetv, PhoneLiveTvActivity::class.java))
+        addView(tab("Guide", R.drawable.ic_guide, null))
+        addView(tab("Favorites", R.drawable.ic_star, null))
+    }
+}

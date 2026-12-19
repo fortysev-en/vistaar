@@ -61,7 +61,11 @@ class DisclaimerActivity : Activity() {
     private fun accepted() {
         Store.disclaimerV = VERSION
         if (!Store.loggedIn) Store.freeOnly = true // no sign-in screen: Jio is added from Settings
-        startActivity(Intent(this, HomeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)); finish()
+        // Same TV/phone split as SplashActivity.next(): this is the first-run gate, so it's the other place a
+        // fresh install can reach Home from.
+        val isTv = (getSystemService(UI_MODE_SERVICE) as android.app.UiModeManager).currentModeType == android.content.res.Configuration.UI_MODE_TYPE_TELEVISION
+        val home = if (isTv) HomeActivity::class.java else PhoneHomeActivity::class.java
+        startActivity(Intent(this, home).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)); finish()
     }
 
     @Deprecated("Deprecated in Java")
