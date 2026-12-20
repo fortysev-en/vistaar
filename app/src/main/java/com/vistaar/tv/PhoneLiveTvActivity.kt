@@ -27,8 +27,10 @@ class PhoneLiveTvActivity : Activity() {
 
     private inner class VH(val v: View) : RecyclerView.ViewHolder(v) {
         val logo = PhoneLogo(v.context, 52, 14)
-        val program = v.context.ptxt("", 16, N.TEXT, 600).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
-        val meta = v.context.ptxt("", 13, N.MUTED).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
+        // Channel name leads (bold, bigger) with its number folded in; what's actually playing right now sits
+        // below it, muted -- the channel is what you're scanning this list for, the programme is context.
+        val title = v.context.ptxt("", 16, N.TEXT, 600).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
+        val sub = v.context.ptxt("", 13, N.MUTED).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
         val bar = Bar(v.context, dp(3))
         val live = v.context.ptxt("LIVE", 10, N.TEXT, 700).apply { setPadding(dp(7), dp(1), dp(7), dp(1)); background = rr(N.LIVE, dp(5)) }
     }
@@ -46,8 +48,8 @@ class PhoneLiveTvActivity : Activity() {
             row.addView(h.logo, LinearLayout.LayoutParams(dp(52), dp(52)))
             row.addView(LinearLayout(p.context).apply {
                 orientation = LinearLayout.VERTICAL
-                addView(h.program)
-                addView(h.meta, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(4) })
+                addView(h.title)
+                addView(h.sub, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(4) })
                 addView(h.bar, LinearLayout.LayoutParams(-1, dp(3)).apply { topMargin = dp(4) })
             }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(14) })
             row.addView(h.live, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(10) })
@@ -57,13 +59,13 @@ class PhoneLiveTvActivity : Activity() {
             val c = items[i]
             h.logo.bind(c)
             h.v.setOnClickListener { play(c) }
-            h.meta.text = Catalog.numberOf(c.id).let { if (it > 0) "$it · " else "" } + Catalog.label(c)
-            h.program.text = ""; h.bar.progress = 0f; h.live.visibility = View.GONE
+            h.title.text = Catalog.numberOf(c.id).let { if (it > 0) "$it · " else "" } + Catalog.label(c)
+            h.sub.text = "Loading\u2026"; h.bar.progress = 0f; h.live.visibility = View.GONE
             Epg.load(c.id) { list ->
                 if (h.bindingAdapterPosition != i) return@load
                 val p = Epg.now(list)
                 h.live.visibility = if (p != null) View.VISIBLE else View.GONE
-                h.program.text = p?.title ?: "Off air"
+                h.sub.text = p?.title ?: if (list.isEmpty()) "No schedule available" else "Off air"
                 if (p != null) h.bar.progress = ((System.currentTimeMillis() - p.start).toFloat() / (p.end - p.start).coerceAtLeast(1)).coerceIn(0f, 1f)
             }
         }
