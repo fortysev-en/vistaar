@@ -18,8 +18,10 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import androidx.media3.common.C
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
@@ -67,6 +69,8 @@ class PhonePlayerActivity : Activity() {
     private lateinit var others: LinearLayout
     private lateinit var errorCard: FrameLayout
     private lateinit var errMsg: TextView
+    private lateinit var audioSheet: FrameLayout
+    private lateinit var audioList: LinearLayout
     private lateinit var video: FrameLayout
     private lateinit var scroll: ScrollView
     private lateinit var topRow: View
@@ -172,10 +176,15 @@ class PhonePlayerActivity : Activity() {
             }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(16) })
             addView(progTitle, LinearLayout.LayoutParams(-1, -2))
             addView(progMeta, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
-            addView(ptxt("Schedule", 14, N.TEXT, 500).apply {
-                setPadding(dp(14), 0, dp(14), 0); background = rr(N.SURFACE, dp(20))
-                setOnClickListener { startActivity(Intent(this@PhonePlayerActivity, PhoneGuideActivity::class.java)) }
-            }, LinearLayout.LayoutParams(-2, dp(40)).apply { topMargin = dp(14); bottomMargin = dp(16) })
+            addView(LinearLayout(this@PhonePlayerActivity).apply {
+                addView(ptxt("Audio", 14, N.TEXT, 500).apply {
+                    setPadding(dp(14), 0, dp(14), 0); background = rr(N.SURFACE, dp(20)); setOnClickListener { openAudio() }
+                }, LinearLayout.LayoutParams(-2, dp(40)).apply { marginEnd = dp(10) })
+                addView(ptxt("Schedule", 14, N.TEXT, 500).apply {
+                    setPadding(dp(14), 0, dp(14), 0); background = rr(N.SURFACE, dp(20))
+                    setOnClickListener { startActivity(Intent(this@PhonePlayerActivity, PhoneGuideActivity::class.java)) }
+                }, LinearLayout.LayoutParams(-2, dp(40)))
+            }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(14); bottomMargin = dp(16) })
             addView(upNextRow, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(20) })
             addView(ptxt("More live channels", 16, N.TEXT, 600), LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = dp(6) })
             addView(others, LinearLayout.LayoutParams(-1, -2))
@@ -194,11 +203,22 @@ class PhonePlayerActivity : Activity() {
             }, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
         }
 
+        audioList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        audioSheet = FrameLayout(this).apply {
+            visibility = View.GONE; setBackgroundColor(0x80000000.toInt()); isClickable = true; setOnClickListener { closeAudio() }
+            addView(LinearLayout(this@PhonePlayerActivity).apply {
+                orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(16), dp(20), dp(28)); background = rr(0xFF15181E.toInt(), dp(24))
+                addView(ptxt("Audio", 18, N.TEXT, 600), LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = dp(12) })
+                addView(audioList)
+            }, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
+        }
+
         scroll = ScrollView(this).apply { addView(info) }
         setContentView(FrameLayout(this).apply {
             setBackgroundColor(N.BG)
             addView(LinearLayout(this@PhonePlayerActivity).apply { orientation = LinearLayout.VERTICAL; addView(video); addView(scroll) }, FrameLayout.LayoutParams(-1, -1))
             addView(errorCard, FrameLayout.LayoutParams(-1, -1))
+            addView(audioSheet, FrameLayout.LayoutParams(-1, -1))
         })
         tune(index)
         applyOrientation(resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE)
@@ -266,6 +286,37 @@ class PhonePlayerActivity : Activity() {
 
     private fun showError(msg: String) { errorCard.visibility = View.VISIBLE; errMsg.text = msg }
     private fun hideError() { errorCard.visibility = View.GONE }
+
+    private fun closeAudio() { audioSheet.visibility = View.GONE }
+
+    /** Same track-selection logic as PlayerActivity's openAudio() (pure ExoPlayer/Media3 API, nothing TV-specific) --
+     * only the list itself is a new phone-styled bottom sheet instead of a D-pad side panel. */
+    private fun openAudio() {
+        val tracks = player.currentTracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }
+            .flatMap { g -> (0 until g.length).filter { g.isTrackSupported(it) }.map { Triple(g.mediaTrackGroup, it, g.getTrackFormat(it)) } }
+        val selected = player.currentTracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }.flatMap { g -> (0 until g.length).filter { g.isTrackSelected(it) }.map { g.getTrackFormat(it) } }
+        if (tracks.isEmpty()) { android.widget.Toast.makeText(this, "No alternative audio tracks on this channel", android.widget.Toast.LENGTH_SHORT).show(); return }
+        audioList.removeAllViews()
+        tracks.forEachIndexed { n, (group, idx, f) ->
+            val name = f.language?.takeIf { it.isNotEmpty() && it != "und" }?.let { java.util.Locale(it).getDisplayLanguage(java.util.Locale.ENGLISH) } ?: f.label ?: "Track ${n + 1}"
+            val sub = listOfNotNull(f.channelCount.takeIf { it > 0 }?.let { "$it ch" }, f.codecs).joinToString("  \u00b7  ")
+            val on = selected.contains(f)
+            audioList.addView(LinearLayout(this).apply {
+                gravity = Gravity.CENTER_VERTICAL; setPadding(dp(4), dp(14), dp(4), dp(14)); isClickable = true
+                setOnClickListener {
+                    (f.language?.takeIf { it.isNotEmpty() && it != "und" } ?: f.label ?: "").takeIf { it.isNotEmpty() }?.let { Store.setAudioPref(channels[index].id, it) }
+                    player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setOverrideForType(TrackSelectionOverride(group, idx)).build()
+                    closeAudio()
+                }
+                addView(LinearLayout(this@PhonePlayerActivity).apply {
+                    orientation = LinearLayout.VERTICAL
+                    addView(ptxt(name, 15, N.TEXT, 500)); if (sub.isNotEmpty()) addView(ptxt(sub, 12, N.MUTED))
+                }, LinearLayout.LayoutParams(0, -2, 1f))
+                if (on) addView(picon(R.drawable.ic_check, 20, N.ACCENT), LinearLayout.LayoutParams(dp(20), dp(20)))
+            }, LinearLayout.LayoutParams(-1, -2))
+        }
+        audioSheet.visibility = View.VISIBLE
+    }
 
     private fun tune(i: Int) {
         index = (i + channels.size) % channels.size

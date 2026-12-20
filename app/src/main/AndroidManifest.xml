@@ -43,6 +43,7 @@
             android:name=".PhoneLoginActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".PhoneSettingsActivity" android:exported="false" />
         <activity
             android:name=".PhonePlayerActivity"
             android:exported="false"

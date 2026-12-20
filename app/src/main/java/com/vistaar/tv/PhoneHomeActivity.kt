@@ -55,12 +55,7 @@ class PhoneHomeActivity : Activity() {
             addView(View(this@PhoneHomeActivity), LinearLayout.LayoutParams(0, 0, 1f))
             addView(tapCircle(48, picon(R.drawable.ic_cast, 22)).apply { setOnClickListener { Toast.makeText(this@PhoneHomeActivity, "No TV found nearby", Toast.LENGTH_SHORT).show() } })
             addView(tapCircle(48, picon(R.drawable.ic_search, 22)).apply { setOnClickListener { startActivity(Intent(this@PhoneHomeActivity, PhoneLiveTvActivity::class.java)) } })
-            addView(tapCircle(48, picon(R.drawable.ic_settings, 20)).apply {
-                setOnClickListener {
-                    if (!Store.loggedIn) startActivity(Intent(this@PhoneHomeActivity, PhoneLoginActivity::class.java).putExtra("add", true))
-                    else Toast.makeText(this@PhoneHomeActivity, "Settings is coming soon", Toast.LENGTH_SHORT).show()
-                }
-            })
+            addView(tapCircle(48, picon(R.drawable.ic_settings, 20)).apply { setOnClickListener { startActivity(Intent(this@PhoneHomeActivity, PhoneSettingsActivity::class.java)) } })
         }
 
         setContentView(FrameLayout(this).apply {
