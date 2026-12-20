@@ -2,12 +2,17 @@ package com.vistaar.tv
 
 import android.app.Activity
 import android.content.Intent
+import android.content.pm.ActivityInfo
+import android.content.res.Configuration
 import android.graphics.drawable.GradientDrawable
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
 import android.view.View
+import android.view.WindowInsets
+import android.view.WindowInsetsController
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -62,6 +67,16 @@ class PhonePlayerActivity : Activity() {
     private lateinit var others: LinearLayout
     private lateinit var errorCard: FrameLayout
     private lateinit var errMsg: TextView
+    private lateinit var video: FrameLayout
+    private lateinit var scroll: ScrollView
+    private lateinit var topRow: View
+    private lateinit var bottomRow: View
+    private lateinit var prev: View
+    private lateinit var next: View
+    private lateinit var lockBtn: View
+    private lateinit var centerRow: View
+    private lateinit var chNumBig: TextView
+    private var locked = false
 
     private fun newPlayer(): ExoPlayer = ExoPlayer.Builder(this, DefaultRenderersFactory(this).setEnableDecoderFallback(true))
         .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(15_000, 50_000, 1_000, 2_000).build()).build().apply {
@@ -97,26 +112,41 @@ class PhonePlayerActivity : Activity() {
         art = ArtView(this)
         pv = PlayerView(this).apply { useController = false; alpha = 0f; player = this@PhonePlayerActivity.player }
 
-        val back = tapCircle(48, picon(R.drawable.ic_left, 22)).apply { setOnClickListener { finish() } }
+        val back = tapCircle(48, picon(R.drawable.ic_left, 22)).apply {
+            setOnClickListener { if (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT else finish() }
+        }
         val cast = tapCircle(48, picon(R.drawable.ic_cast, 20)).apply { setOnClickListener { android.widget.Toast.makeText(this@PhonePlayerActivity, "No TV found nearby", android.widget.Toast.LENGTH_SHORT).show() } }
-        val prev = tapCircle(48, picon(R.drawable.ic_left, 20)).apply { background = rr(0x59000000.toInt(), dp(24)); setOnClickListener { tune(index - 1) } }
-        val next = tapCircle(48, picon(R.drawable.ic_right, 20)).apply { background = rr(0x59000000.toInt(), dp(24)); setOnClickListener { tune(index + 1) } }
+        prev = tapCircle(48, picon(R.drawable.ic_left, 20)).apply { background = rr(0x59000000.toInt(), dp(24)); setOnClickListener { tune(index - 1) } }
+        next = tapCircle(48, picon(R.drawable.ic_right, 20)).apply { background = rr(0x59000000.toInt(), dp(24)); setOnClickListener { tune(index + 1) } }
         liveBadge = ptxt("LIVE", 10, N.TEXT, 700).apply { setPadding(dp(6), dp(1), dp(6), dp(1)); background = rr(N.LIVE, dp(5)) }
         bar = Bar(this, dp(2))
 
-        val video = FrameLayout(this).apply {
+        val fullBtn = tapCircle(44, picon(R.drawable.ic_fullscreen, 18)).apply { setOnClickListener { requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE } }
+        lockBtn = tapCircle(44, picon(R.drawable.ic_lock, 18)).apply { visibility = View.GONE; setOnClickListener { locked = !locked; applyLock() } }
+        chNumBig = ptxt("", 28, N.TEXT, 600, mono = true).apply { gravity = Gravity.CENTER_HORIZONTAL }
+        // The mockup's landscape prev/next are the same big edge chevrons as portrait's, just with this number
+        // readout centred between them -- reusing prev/next rather than a second pair of buttons doing the same thing.
+        centerRow = LinearLayout(this).apply {
+            visibility = View.GONE; orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
+            addView(chNumBig); addView(ptxt("Tap the arrows to switch", 11, N.TEXT2), LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(2) })
+        }
+
+        topRow = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; addView(back); addView(View(this@PhonePlayerActivity), LinearLayout.LayoutParams(0, 0, 1f)); addView(cast) }
+        bottomRow = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            addView(liveBadge); addView(bar, LinearLayout.LayoutParams(0, dp(3), 1f).apply { marginStart = dp(10); marginEnd = dp(10) }); addView(fullBtn)
+        }
+        video = FrameLayout(this).apply {
             setBackgroundColor(N.BG)
             addView(art, FrameLayout.LayoutParams(-1, -1))
             addView(pv, FrameLayout.LayoutParams(-1, -1))
             addView(View(this@PhonePlayerActivity).apply { background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0x8C000000.toInt(), 0, 0, 0x99000000.toInt())) }, FrameLayout.LayoutParams(-1, -1))
-            addView(LinearLayout(this@PhonePlayerActivity).apply { gravity = Gravity.CENTER_VERTICAL; addView(back); addView(View(this@PhonePlayerActivity), LinearLayout.LayoutParams(0, 0, 1f)); addView(cast) },
-                FrameLayout.LayoutParams(-1, -2, Gravity.TOP).apply { topMargin = dp(40) })
+            addView(topRow, FrameLayout.LayoutParams(-1, -2, Gravity.TOP).apply { topMargin = dp(40) })
             addView(prev, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_VERTICAL or Gravity.START).apply { marginStart = dp(4) })
             addView(next, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_VERTICAL or Gravity.END).apply { marginEnd = dp(4) })
-            addView(LinearLayout(this@PhonePlayerActivity).apply {
-                gravity = Gravity.CENTER_VERTICAL
-                addView(liveBadge); addView(bar, LinearLayout.LayoutParams(0, dp(3), 1f).apply { marginStart = dp(10); marginEnd = dp(10) })
-            }, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM).apply { setMargins(dp(16), 0, dp(16), dp(10)) })
+            addView(centerRow, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
+            addView(bottomRow, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM).apply { setMargins(dp(16), 0, dp(16), dp(10)) })
+            addView(lockBtn, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply { topMargin = dp(40); rightMargin = dp(4) })
             layoutParams = LinearLayout.LayoutParams(-1, dp(260))
         }
 
@@ -164,12 +194,45 @@ class PhonePlayerActivity : Activity() {
             }, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
         }
 
+        scroll = ScrollView(this).apply { addView(info) }
         setContentView(FrameLayout(this).apply {
             setBackgroundColor(N.BG)
-            addView(LinearLayout(this@PhonePlayerActivity).apply { orientation = LinearLayout.VERTICAL; addView(video); addView(ScrollView(this@PhonePlayerActivity).apply { addView(info) }) }, FrameLayout.LayoutParams(-1, -1))
+            addView(LinearLayout(this@PhonePlayerActivity).apply { orientation = LinearLayout.VERTICAL; addView(video); addView(scroll) }, FrameLayout.LayoutParams(-1, -1))
             addView(errorCard, FrameLayout.LayoutParams(-1, -1))
         })
         tune(index)
+        applyOrientation(resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE)
+    }
+
+    /** The mockup's "Player, landscape" board is the same screen rotated, not a different one (both link back to
+     * the portrait board) -- so this is a layout swap in place, not a second Activity. Entering it also hides the
+     * system bars for an edge-to-edge video, same idea as any full-screen video player. */
+    override fun onConfigurationChanged(c: Configuration) { super.onConfigurationChanged(c); applyOrientation(c.orientation == Configuration.ORIENTATION_LANDSCAPE) }
+
+    private fun applyOrientation(landscape: Boolean) {
+        video.layoutParams = LinearLayout.LayoutParams(-1, if (landscape) -1 else dp(260))
+        scroll.visibility = if (landscape) View.GONE else View.VISIBLE
+        centerRow.visibility = if (landscape) View.VISIBLE else View.GONE
+        lockBtn.visibility = if (landscape) View.VISIBLE else View.GONE
+        if (!landscape) locked = false
+        applyLock()
+        val controller = window.insetsController
+        if (landscape) {
+            if (Build.VERSION.SDK_INT >= 30 && controller != null) {
+                controller.hide(WindowInsets.Type.systemBars()); controller.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            } else @Suppress("DEPRECATION") { window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY }
+        } else {
+            if (Build.VERSION.SDK_INT >= 30 && controller != null) controller.show(WindowInsets.Type.systemBars())
+            else @Suppress("DEPRECATION") { window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_VISIBLE }
+        }
+    }
+
+    /** Locked: only the unlock button itself stays tappable, so a pocket or a palm resting on the screen can't
+     * zap the channel or back out mid-match. */
+    private fun applyLock() {
+        val hidden = if (locked) View.INVISIBLE else View.VISIBLE
+        topRow.visibility = hidden; bottomRow.visibility = hidden; prev.visibility = hidden; next.visibility = hidden
+        lockBtn.background = rr(if (locked) 0x6EFFFFFF else 0, dp(22))
     }
 
     private fun toggleFav() {
@@ -184,6 +247,7 @@ class PhonePlayerActivity : Activity() {
     private fun bindChannel(ch: Channel) {
         art.setStyle(ch.id.toInt()); logo.bind(ch)
         name.text = Catalog.label(ch); num.text = Catalog.numberOf(ch.id).let { if (it > 0) it.toString() + " \u00b7 " else "" } + langName(ch.lang) + (if (ch.hd) " \u00b7 HD" else "")
+        chNumBig.text = Catalog.numberOf(ch.id).takeIf { it > 0 }?.toString() ?: ""
         paintFav(ch)
         others.removeAllViews()
         channels.indices.filter { it != index }.take(4).forEach { i -> others.addView(otherRow(channels[i], i)) }

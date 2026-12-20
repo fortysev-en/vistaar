@@ -40,6 +40,10 @@
         <activity android:name=".PhoneGuideActivity" android:exported="false" />
         <activity android:name=".PhoneFavoritesActivity" android:exported="false" />
         <activity
+            android:name=".PhoneLoginActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
             android:name=".PhonePlayerActivity"
             android:exported="false"
             android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize" />
