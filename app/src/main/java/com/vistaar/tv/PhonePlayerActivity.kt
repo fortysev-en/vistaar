@@ -86,7 +86,7 @@ class PhonePlayerActivity : Activity() {
         .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(15_000, 50_000, 1_000, 2_000).build()).build().apply {
             playWhenReady = true; volume = 1f
             addListener(object : Player.Listener {
-                override fun onRenderedFirstFrame() { pv.animate().alpha(1f).setDuration(200).start() }
+                override fun onRenderedFirstFrame() { art.animate().alpha(0f).setDuration(200).start() }
                 override fun onPlayerError(e: PlaybackException) {
                     val http = e.cause as? HttpDataSource.InvalidResponseCodeException
                     RemoteLog.e("phone player error ${e.errorCodeName}: ${e.cause} http=${http?.responseCode}")
@@ -114,7 +114,16 @@ class PhonePlayerActivity : Activity() {
 
         player = newPlayer()
         art = ArtView(this)
-        pv = PlayerView(this).apply { useController = false; alpha = 0f; player = this@PhonePlayerActivity.player }
+        // PlayerView defaults to a SurfaceView, which real Jio channels need: their Widevine L1 (hardware-secure)
+        // session only initializes against a secure surface, and a TextureView can't provide one -- confirmed on
+        // this device (ERROR_CODE_DECODER_INIT_FAILED on OMX.MTK.VIDEO.DECODER.AVC.secure, in an endless retry/
+        // recreate loop) when this was briefly switched to TextureView to fix the backdrop art not showing
+        // through while loading. Hiding pv itself doesn't work either: INVISIBLE/GONE on a SurfaceView tears down
+        // its underlying surface, so there's nothing to render onto and onRenderedFirstFrame never fires at all
+        // (confirmed: playback reached STATE_READY/isPlaying=true with the video area still solid black) -- a
+        // SurfaceView has to stay visible to decode anything. So pv stays visible underneath from the start, and
+        // art (not pv) is what fades out once a frame actually renders.
+        pv = PlayerView(this).apply { useController = false; player = this@PhonePlayerActivity.player }
 
         val back = tapCircle(48, picon(R.drawable.ic_left, 22)).apply {
             setOnClickListener { if (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT else finish() }
@@ -142,8 +151,8 @@ class PhonePlayerActivity : Activity() {
         }
         video = FrameLayout(this).apply {
             setBackgroundColor(N.BG)
-            addView(art, FrameLayout.LayoutParams(-1, -1))
             addView(pv, FrameLayout.LayoutParams(-1, -1))
+            addView(art, FrameLayout.LayoutParams(-1, -1))
             addView(View(this@PhonePlayerActivity).apply { background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0x8C000000.toInt(), 0, 0, 0x99000000.toInt())) }, FrameLayout.LayoutParams(-1, -1))
             addView(topRow, FrameLayout.LayoutParams(-1, -2, Gravity.TOP).apply { topMargin = dp(40) })
             addView(prev, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_VERTICAL or Gravity.START).apply { marginStart = dp(4) })
@@ -321,7 +330,7 @@ class PhonePlayerActivity : Activity() {
     private fun tune(i: Int) {
         index = (i + channels.size) % channels.size
         val ch = channels[index]; val g = ++gen
-        retries = 0; hideError(); pv.alpha = 0f
+        retries = 0; hideError(); art.animate().cancel(); art.alpha = 1f
         bindChannel(ch)
         Thread {
             try {
