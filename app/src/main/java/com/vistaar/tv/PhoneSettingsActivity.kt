@@ -28,7 +28,7 @@ class PhoneSettingsActivity : Activity() {
         rows = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(8), dp(16), dp(40)) }
         val header = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL; setPadding(dp(8), dp(52), dp(20), dp(16))
-            addView(tapCircle(44, picon(R.drawable.ic_left, 20)).apply { setOnClickListener { finish() } })
+            addView(tapCircle(44, picon(R.drawable.ic_left, 20)).apply { setOnClickListener { finishPhone() } })
             addView(ptxt("Settings", 24, N.TEXT, 600), LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(8) })
         }
         setContentView(FrameLayout(this).apply {
@@ -85,7 +85,7 @@ class PhoneSettingsActivity : Activity() {
             Api.logoutRemote()
             runOnUiThread {
                 Store.clear(); Store.freeOnly = true; Catalog.reset()
-                startActivity(Intent(this, PhoneHomeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK or Intent.FLAG_ACTIVITY_NEW_TASK)); finish()
+                goPhone(Intent(this, PhoneHomeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK or Intent.FLAG_ACTIVITY_NEW_TASK)); finish()
             }
         }.start()
     }
@@ -96,14 +96,14 @@ class PhoneSettingsActivity : Activity() {
         rows.removeAllViews()
         rows.addView(sectionLabel("Account"), LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = dp(8) })
         rows.addView(if (jio) row("Sign out", "Frees this device on your Jio account", destructive = true) { signOut() }
-            else row("Sign in to Jio", "Add your Jio channels, guide and HD") { startActivity(Intent(this, PhoneLoginActivity::class.java).putExtra("add", true)) })
+            else row("Sign in to Jio", "Add your Jio channels, guide and HD") { goPhone(Intent(this, PhoneLoginActivity::class.java).putExtra("add", true)) })
         rows.addView(View(this), LinearLayout.LayoutParams(-2, dp(16)))
 
         rows.addView(sectionLabel("About"), LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = dp(8) })
         rows.addView(toggleRow("Debug mode", "Turn on only if asked, while reporting an issue", Store.debugMode) { Store.debugMode = !Store.debugMode })
         rows.addView(row("App version", value = info?.let { "${it.versionName} (${it.versionCode})" } ?: ""))
         rows.addView(row("Check for updates", "Looks for a newer Vistaar on GitHub", updateState) { checkUpdate() })
-        rows.addView(row("Disclaimer", "What Vistaar is and is not") { startActivity(Intent(this, DisclaimerActivity::class.java).putExtra("view", true)) })
+        rows.addView(row("Disclaimer", "What Vistaar is and is not") { goPhone(Intent(this, DisclaimerActivity::class.java).putExtra("view", true)) })
         rows.addView(row("GitHub", "Source code and releases", "fortysev-en/vistaar") { openLink("https://github.com/fortysev-en/vistaar") })
         rows.addView(row("Documentation", "Guides and how it works", "fortyseven.dev/projects/vistaar") { openLink("https://fortyseven.dev/projects/vistaar") })
         rows.addView(row("Device", value = "${Build.MANUFACTURER} ${Build.MODEL}"))

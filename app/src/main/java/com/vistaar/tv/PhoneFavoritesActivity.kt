@@ -38,7 +38,7 @@ class PhoneFavoritesActivity : Activity() {
             addView(ptxt("Tap the star on any channel to pin it here.", 14, N.MUTED).apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(dp(260), -2).apply { topMargin = dp(10) })
             addView(ptxt("Browse Live TV", 16, N.INK, 600).apply {
                 gravity = Gravity.CENTER; background = rr(N.TEXT, dp(16)); setPadding(dp(22), 0, dp(22), 0)
-                setOnClickListener { startActivity(Intent(this@PhoneFavoritesActivity, PhoneLiveTvActivity::class.java)) }
+                setOnClickListener { goPhone(Intent(this@PhoneFavoritesActivity, PhoneLiveTvActivity::class.java)) }
             }, LinearLayout.LayoutParams(-2, dp(48)).apply { topMargin = dp(20) })
         }
 
@@ -62,7 +62,7 @@ class PhoneFavoritesActivity : Activity() {
         })
     }
 
-    private fun play(c: Channel, pool: List<Channel>) = startActivity(Intent(this, PhonePlayerActivity::class.java).putExtra("id", c.id).putExtra("ids", pool.map { it.id }.toLongArray()))
+    private fun play(c: Channel, pool: List<Channel>) = goPhone(Intent(this, PhonePlayerActivity::class.java).putExtra("id", c.id).putExtra("ids", pool.map { it.id }.toLongArray()))
 
     private fun card(c: Channel, pool: List<Channel>): View {
         val art = ArtView(this, c.id.toInt())

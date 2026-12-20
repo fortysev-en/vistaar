@@ -19,6 +19,8 @@ class PhoneHomeActivity : Activity() {
     private lateinit var favRow: LinearLayout
     private lateinit var miniBar: View
     private lateinit var miniBarHost: FrameLayout
+    private lateinit var loading: android.widget.TextView
+    private lateinit var sections: LinearLayout
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
@@ -39,12 +41,18 @@ class PhoneHomeActivity : Activity() {
             addView(HorizontalScrollView(this@PhoneHomeActivity).apply { isHorizontalScrollBarEnabled = false; addView(row) }, LinearLayout.LayoutParams(-1, -2))
         }
 
+        loading = ptxt("Loading your channels\u2026", 16, N.MUTED).apply { gravity = Gravity.CENTER; visibility = View.GONE }
+        sections = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(HorizontalScrollView(this@PhoneHomeActivity).apply { isHorizontalScrollBarEnabled = false; addView(hero) }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(20) })
+            addView(section("Continue watching", "See all", recentRow) { goPhone(Intent(this@PhoneHomeActivity, PhoneLiveTvActivity::class.java)) }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(20) })
+            addView(section("Your favourites", "Edit", favRow) { goPhone(Intent(this@PhoneHomeActivity, PhoneFavoritesActivity::class.java)) }, LinearLayout.LayoutParams(-1, -2))
+        }
         val main = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(0, dp(104), 0, dp(152))
-            addView(HorizontalScrollView(this@PhoneHomeActivity).apply { isHorizontalScrollBarEnabled = false; addView(hero) }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(20) })
-            addView(section("Continue watching", "See all", recentRow) { startActivity(Intent(this@PhoneHomeActivity, PhoneLiveTvActivity::class.java)) }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(20) })
-            addView(section("Your favourites", "Edit", favRow) { startActivity(Intent(this@PhoneHomeActivity, PhoneFavoritesActivity::class.java)) }, LinearLayout.LayoutParams(-1, -2))
+            addView(loading, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(160) })
+            addView(sections)
         }
 
         val header = LinearLayout(this).apply {
@@ -54,8 +62,8 @@ class PhoneHomeActivity : Activity() {
             addView(ptxt("Vistaar", 22, N.TEXT, 600), LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(10) })
             addView(View(this@PhoneHomeActivity), LinearLayout.LayoutParams(0, 0, 1f))
             addView(tapCircle(48, picon(R.drawable.ic_cast, 22)).apply { setOnClickListener { Toast.makeText(this@PhoneHomeActivity, "No TV found nearby", Toast.LENGTH_SHORT).show() } })
-            addView(tapCircle(48, picon(R.drawable.ic_search, 22)).apply { setOnClickListener { startActivity(Intent(this@PhoneHomeActivity, PhoneLiveTvActivity::class.java)) } })
-            addView(tapCircle(48, picon(R.drawable.ic_settings, 20)).apply { setOnClickListener { startActivity(Intent(this@PhoneHomeActivity, PhoneSettingsActivity::class.java)) } })
+            addView(tapCircle(48, picon(R.drawable.ic_search, 22)).apply { setOnClickListener { goPhone(Intent(this@PhoneHomeActivity, PhoneLiveTvActivity::class.java)) } })
+            addView(tapCircle(48, picon(R.drawable.ic_settings, 20)).apply { setOnClickListener { goPhone(Intent(this@PhoneHomeActivity, PhoneSettingsActivity::class.java)) } })
         }
 
         setContentView(FrameLayout(this).apply {
@@ -67,7 +75,7 @@ class PhoneHomeActivity : Activity() {
         })
     }
 
-    private fun play(c: Channel, list: List<Channel>) = startActivity(Intent(this, PhonePlayerActivity::class.java).putExtra("id", c.id).putExtra("ids", list.map { it.id }.toLongArray()))
+    private fun play(c: Channel, list: List<Channel>) = goPhone(Intent(this, PhonePlayerActivity::class.java).putExtra("id", c.id).putExtra("ids", list.map { it.id }.toLongArray()))
 
     private fun heroCard(c: Channel, pool: List<Channel>): View {
         val art = ArtView(this, c.id.toInt())
@@ -125,6 +133,12 @@ class PhoneHomeActivity : Activity() {
 
     private fun render() {
         val pool = Catalog.playableChannels().ifEmpty { Catalog.freeChannels() }
+        // The scan can take a few seconds on a large Jio plan; without this, Home just sat blank under the
+        // header until it finished, which reads as broken rather than loading.
+        val stillScanning = pool.isEmpty() && Catalog.scanning
+        loading.visibility = if (stillScanning) View.VISIBLE else View.GONE
+        sections.visibility = if (stillScanning) View.GONE else View.VISIBLE
+        if (stillScanning) return
         hero.removeAllViews()
         pool.take(2).forEach { hero.addView(heroCard(it, pool)) }
 

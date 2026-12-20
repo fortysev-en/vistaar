@@ -126,7 +126,7 @@ class PhonePlayerActivity : Activity() {
         pv = PlayerView(this).apply { useController = false; player = this@PhonePlayerActivity.player }
 
         val back = tapCircle(48, picon(R.drawable.ic_left, 22)).apply {
-            setOnClickListener { if (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT else finish() }
+            setOnClickListener { if (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT else finishPhone() }
         }
         val cast = tapCircle(48, picon(R.drawable.ic_cast, 20)).apply { setOnClickListener { android.widget.Toast.makeText(this@PhonePlayerActivity, "No TV found nearby", android.widget.Toast.LENGTH_SHORT).show() } }
         prev = tapCircle(48, picon(R.drawable.ic_left, 20)).apply { background = rr(0x59000000.toInt(), dp(24)); setOnClickListener { tune(index - 1) } }
@@ -193,7 +193,7 @@ class PhonePlayerActivity : Activity() {
                 }, LinearLayout.LayoutParams(-2, dp(40)).apply { marginEnd = dp(10) })
                 addView(ptxt("Schedule", 14, N.TEXT, 500).apply {
                     setPadding(dp(14), 0, dp(14), 0); background = rr(N.SURFACE, dp(20))
-                    setOnClickListener { startActivity(Intent(this@PhonePlayerActivity, PhoneGuideActivity::class.java)) }
+                    setOnClickListener { goPhone(Intent(this@PhonePlayerActivity, PhoneGuideActivity::class.java)) }
                 }, LinearLayout.LayoutParams(-2, dp(40)))
             }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(14); bottomMargin = dp(16) })
             addView(upNextRow, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(20) })

@@ -86,7 +86,7 @@ class PhoneGuideActivity : Activity() {
         sheet.visibility = View.VISIBLE
     }
     private fun closeSheet() { sheet.visibility = View.GONE }
-    private fun play(ch: Channel) = startActivity(Intent(this, PhonePlayerActivity::class.java).putExtra("id", ch.id).putExtra("ids", channels.map { it.id }.toLongArray()))
+    private fun play(ch: Channel) = goPhone(Intent(this, PhonePlayerActivity::class.java).putExtra("id", ch.id).putExtra("ids", channels.map { it.id }.toLongArray()))
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)

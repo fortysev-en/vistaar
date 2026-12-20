@@ -27,6 +27,11 @@ internal fun Context.ptxt(s: CharSequence, sizeSp: Int, color: Int = N.TEXT, wei
 internal fun Context.picon(res: Int, sizeDp: Int, color: Int = N.TEXT) =
     ImageView(this).apply { setImageResource(res); setColorFilter(color); minimumWidth = dp(sizeDp); minimumHeight = dp(sizeDp) }
 
+/** A quick cross-fade instead of the default slide-up-from-bottom Android gives every new Activity -- the
+ * single cheapest thing that makes the phone app's own navigation stop feeling like generic stock Android. */
+internal fun Activity.goPhone(i: Intent) { startActivity(i); overridePendingTransition(R.anim.phone_fade_in, R.anim.phone_fade_out) }
+internal fun Activity.finishPhone() { finish(); overridePendingTransition(R.anim.phone_fade_in, R.anim.phone_fade_out) }
+
 /** A round touch target with a ripple and centered content, the phone equivalent of the TV's focusSkin() rings. */
 internal fun Context.tapCircle(sizeDp: Int, content: View): FrameLayout = FrameLayout(this).apply {
     isClickable = true; isFocusable = true; background = rr(0, dp(sizeDp / 2))
@@ -49,7 +54,7 @@ internal class PhoneLogo(ctx: Context, sizeDp: Int, radiusDp: Int, fill: Int = 0
     }
 }
 
-/** Bottom tab bar: Home / Live TV / Guide / Favorites. Guide and Favorites aren't built for phone yet. */
+/** Bottom tab bar: Home / Live TV / Guide / Favorites. */
 internal fun Activity.phoneBottomNav(active: Class<out Activity>): LinearLayout {
     fun tab(label: String, icon: Int, cls: Class<out Activity>?): LinearLayout {
         val on = cls == active
@@ -69,7 +74,7 @@ internal fun Activity.phoneBottomNav(active: Class<out Activity>): LinearLayout 
             layoutParams = LinearLayout.LayoutParams(0, -1, 1f)
             setOnClickListener {
                 if (cls == null) Toast.makeText(this@phoneBottomNav, "$label is coming soon", Toast.LENGTH_SHORT).show()
-                else if (cls != this@phoneBottomNav::class.java) { startActivity(Intent(this@phoneBottomNav, cls).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)); finish() }
+                else if (cls != this@phoneBottomNav::class.java) { goPhone(Intent(this@phoneBottomNav, cls).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)); finish() }
             }
         }
     }
