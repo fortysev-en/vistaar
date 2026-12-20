@@ -144,7 +144,10 @@ class PhonePlayerActivity : Activity() {
             addView(chNumBig); addView(ptxt("Tap the arrows to switch", 11, N.TEXT2), LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(2) })
         }
 
-        topRow = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; addView(back); addView(View(this@PhonePlayerActivity), LinearLayout.LayoutParams(0, 0, 1f)); addView(cast) }
+        // lockBtn used to be a separate sibling pinned to this same top-right corner on its own -- harmless in
+        // portrait, where it's GONE, but in landscape (where it's shown) it landed exactly on top of cast, both
+        // anchored to the same edge. Making it topRow's own last child keeps it in that row's flow instead.
+        topRow = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; addView(back); addView(View(this@PhonePlayerActivity), LinearLayout.LayoutParams(0, 0, 1f)); addView(cast); addView(lockBtn) }
         bottomRow = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
             addView(liveBadge); addView(bar, LinearLayout.LayoutParams(0, dp(3), 1f).apply { marginStart = dp(10); marginEnd = dp(10) }); addView(fullBtn)
@@ -159,7 +162,6 @@ class PhonePlayerActivity : Activity() {
             addView(next, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_VERTICAL or Gravity.END).apply { marginEnd = dp(4) })
             addView(centerRow, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
             addView(bottomRow, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM).apply { setMargins(dp(16), 0, dp(16), dp(10)) })
-            addView(lockBtn, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply { topMargin = dp(40); rightMargin = dp(4) })
             layoutParams = LinearLayout.LayoutParams(-1, dp(260))
         }
 
@@ -356,6 +358,15 @@ class PhonePlayerActivity : Activity() {
 
     private fun fmtTime(t: Long): String {
         val d = java.util.Date(t); val f = java.text.SimpleDateFormat("h:mm a", java.util.Locale.US); return f.format(d)
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        when {
+            audioSheet.visibility == View.VISIBLE -> closeAudio()
+            resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE -> requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            else -> { @Suppress("DEPRECATION") super.onBackPressed() }
+        }
     }
 
     override fun onPause() { super.onPause(); player.pause() }
