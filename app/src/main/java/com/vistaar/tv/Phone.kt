@@ -90,15 +90,16 @@ internal fun Activity.phoneBottomNav(active: Class<out Activity>, variant: Strin
         val on = cls == active && tabVariant == variant
         val col = if (on) N.ACCENT else N.MUTED
         val badge = FrameLayout(this).apply {
-            if (on) background = rr(0x2E5AA9FF, dp(15))
-            addView(picon(icon, 22, col), FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
-            layoutParams = LinearLayout.LayoutParams(dp(56), dp(30))
+            if (on) background = rr(0x2E5AA9FF, dp(14))
+            addView(picon(icon, 19, col), FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
+            layoutParams = LinearLayout.LayoutParams(dp(48), dp(28))
         }
         return LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
             isClickable = true; isFocusable = true
-            val tv = TypedValue(); theme.resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, tv, true)
-            foreground = androidx.core.content.ContextCompat.getDrawable(this@phoneBottomNav, tv.resourceId)
+            // A borderless ripple (meant for round icon buttons) spilled circularly past the tab's own column
+            // edges here -- the ordinary bounded ripple keeps it inside this item, like any bottom-nav tab.
+            ripple()
             addView(badge, LinearLayout.LayoutParams(-2, -2))
             addView(ptxt(label, 12, col, if (on) 600 else 500), LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(4) })
             layoutParams = LinearLayout.LayoutParams(0, -1, 1f)
@@ -108,7 +109,11 @@ internal fun Activity.phoneBottomNav(active: Class<out Activity>, variant: Strin
                 else if (!on) {
                     val i = Intent(this@phoneBottomNav, cls).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                     if (tabVariant == "jio") i.putExtra("source", 1)
-                    goPhone(i); finish()
+                    goPhone(i)
+                    // Jio TV and Live TV are the same Activity (just a different variant): FLAG_ACTIVITY_SINGLE_TOP
+                    // reuses this very instance via onNewIntent() rather than creating a new one, so finishing it
+                    // here closed the only instance there was -- finish only when actually leaving this Activity.
+                    if (cls != this@phoneBottomNav::class.java) finish()
                 }
             }
         }

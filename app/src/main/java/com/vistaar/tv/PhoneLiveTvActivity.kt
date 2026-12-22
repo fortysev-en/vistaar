@@ -15,16 +15,17 @@ import android.widget.LinearLayout
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 
-/** Vistaar for Android phone: Live TV browser. Port of M4 -- search, source + genre chips, a flat channel list.
- * The TV app splits Jio TV/Free TV/HD into separate tabs; on a 4-slot bottom nav that's one tab too many, so this
- * is a second chip row instead -- same 3-way split (plus a combined "All" and My Playlist), no nav slot spent. */
+/** Vistaar for Android phone: Live TV / Jio TV browser -- search, genre chips, a flat channel list. Jio TV and
+ * Live TV are this same Activity with a different `source` filter (see phoneBottomNav's "jio" variant and
+ * onNewIntent below); the source filter itself used to be a second chip row here too, which was redundant once
+ * it also had its own bottom-nav tab. */
 class PhoneLiveTvActivity : Activity() {
     private var all: List<Channel> = emptyList()
-    private var source = 0 // 0=All, 1=Jio TV, 2=Free TV, 3=HD, 4=My Playlist
+    private var source = 0 // 0 = Live TV (All channels), 1 = Jio TV only
     private var cat = 0 // 0 = All, else a GENRES key
     private var q = ""
-    private lateinit var sourceChips: LinearLayout
     private lateinit var chips: LinearLayout
+    private lateinit var title: android.widget.TextView
     private lateinit var count: android.widget.TextView
     private lateinit var adapter: Adapter
     private lateinit var empty: android.widget.TextView
@@ -88,7 +89,7 @@ class PhoneLiveTvActivity : Activity() {
         // nav tells this Activity which filter to land on.
         if (intent.getIntExtra("source", 0) == 1) source = 1
 
-        val title = ptxt("Live TV", 28, N.TEXT, 600)
+        title = ptxt(if (source == 1) "Jio TV" else "Live TV", 28, N.TEXT, 600)
         count = ptxt("", 13, N.MUTED)
         val search = EditText(this).apply {
             hint = "Search channels"; setHintTextColor(N.MUTED); setTextColor(N.TEXT); background = null
@@ -99,7 +100,6 @@ class PhoneLiveTvActivity : Activity() {
                 override fun afterTextChanged(s: Editable?) { q = s?.toString() ?: ""; refresh() }
             })
         }
-        sourceChips = LinearLayout(this).apply { setPadding(dp(20), 0, dp(20), 0) }
         chips = LinearLayout(this).apply { setPadding(dp(20), 0, dp(20), 0) }
 
         val list = RecyclerView(this).apply { layoutManager = LinearLayoutManager(this@PhoneLiveTvActivity); adapter = this@PhoneLiveTvActivity.adapter; setPadding(dp(8), 0, dp(8), dp(90)); clipToPadding = false }
@@ -116,7 +116,6 @@ class PhoneLiveTvActivity : Activity() {
                 addView(picon(R.drawable.ic_search, 20, N.MUTED), LinearLayout.LayoutParams(dp(20), dp(20)))
                 addView(search, LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginStart = dp(12) })
             }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14) })
-            addView(HorizontalScrollView(this@PhoneLiveTvActivity).apply { isHorizontalScrollBarEnabled = false; addView(sourceChips) }, LinearLayout.LayoutParams(-1, -2).apply { marginStart = dp(-20); marginEnd = dp(-20); bottomMargin = dp(10) })
             addView(HorizontalScrollView(this@PhoneLiveTvActivity).apply { isHorizontalScrollBarEnabled = false; addView(chips) }, LinearLayout.LayoutParams(-1, -2).apply { marginStart = dp(-20); marginEnd = dp(-20) })
         }
 
@@ -128,29 +127,9 @@ class PhoneLiveTvActivity : Activity() {
         })
     }
 
-    private fun sourcePool(s: Int): List<Channel> = when (s) {
-        1 -> Catalog.playableChannels()
-        2 -> Catalog.freeChannels()
-        3 -> Catalog.playableChannels().filter { it.hd }
-        4 -> Custom.shown
-        else -> (Catalog.playableChannels() + Catalog.freeChannels() + Custom.shown).distinctBy { it.id }
-    }
-
-    private fun buildSourceChips() {
-        sourceChips.removeAllViews()
-        val defs = listOfNotNull(0 to "All", 1 to "Jio TV", 2 to "Free TV", 3 to "HD",
-            if (Custom.shown.isNotEmpty()) 4 to Custom.name else null)
-        defs.forEach { (key, label) ->
-            val on = key == source
-            sourceChips.addView(android.widget.TextView(this).apply {
-                text = label; textSize = 14f; setTextColor(if (on) N.INK else N.TEXT2); setTypeface(null, if (on) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
-                setPadding(dp(14), 0, dp(14), 0); gravity = Gravity.CENTER
-                background = rr(if (on) N.ACCENT else N.SURFACE, dp(18))
-                isClickable = true; setOnClickListener { source = key; cat = 0; render(force = true) }
-                layoutParams = LinearLayout.LayoutParams(-2, dp(36)).apply { marginEnd = dp(8) }
-            })
-        }
-    }
+    private fun sourcePool(s: Int): List<Channel> =
+        if (s == 1) Catalog.playableChannels()
+        else (Catalog.playableChannels() + Catalog.freeChannels() + Custom.shown).distinctBy { it.id }
 
     private fun buildChips() {
         chips.removeAllViews()
@@ -183,11 +162,21 @@ class PhoneLiveTvActivity : Activity() {
     private fun render(force: Boolean = false) {
         val fresh = sourcePool(source)
         if (!force && fresh == all) return
-        all = fresh; buildSourceChips(); buildChips(); refresh()
+        all = fresh; buildChips(); refresh()
+        title.text = if (source == 1) "Jio TV" else "Live TV"
         navHost.removeAllViews()
         navHost.addView(phoneBottomNav(PhoneLiveTvActivity::class.java, if (source == 1) "jio" else "default"))
     }
 
     override fun onResume() { super.onResume(); Catalog.onChange = { render() }; Catalog.start(false); render() }
     override fun onPause() { super.onPause(); Catalog.onChange = null }
+
+    // Jio TV and Live TV share this Activity with FLAG_ACTIVITY_SINGLE_TOP, so switching between them reuses
+    // this instance instead of creating a new one -- without this, the new intent's source filter was silently
+    // ignored (onCreate doesn't run again) and the tab never actually switched.
+    override fun onNewIntent(i: Intent) {
+        super.onNewIntent(i); setIntent(i)
+        source = if (i.getIntExtra("source", 0) == 1) 1 else 0
+        render(force = true)
+    }
 }
