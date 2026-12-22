@@ -67,7 +67,7 @@ class DisclaimerActivity : Activity() {
         if (!Store.loggedIn) Store.freeOnly = true // no sign-in screen: Jio is added from Settings
         // Same TV/phone split as SplashActivity.next(): this is the first-run gate, so it's the other place a
         // fresh install can reach Home from.
-        val home = if (isTv) HomeActivity::class.java else PhoneHomeActivity::class.java
+        val home = if (isTv) HomeActivity::class.java else PhoneAppActivity::class.java
         startActivity(Intent(this, home).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)); finish()
     }
 

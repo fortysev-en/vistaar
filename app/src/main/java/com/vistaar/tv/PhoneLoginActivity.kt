@@ -231,6 +231,6 @@ class PhoneLoginActivity : Activity() {
 
     private fun openHome() {
         if (Store.loggedIn) { Store.freeOnly = false; Catalog.reset() }
-        goPhone(Intent(this, PhoneHomeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)); finish()
+        goPhone(Intent(this, PhoneAppActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)); finish()
     }
 }

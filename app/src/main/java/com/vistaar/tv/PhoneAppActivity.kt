@@ -20,17 +20,18 @@ import com.vistaar.tv.ui.screens.LiveTvScreen
 import com.vistaar.tv.ui.theme.N
 import com.vistaar.tv.ui.theme.VistaarTheme
 
-/** Single Activity hosting the whole Compose phone app (ANDROID_GUIDE.md's Navigation Compose graph),
- * replacing the per-screen View Activities one route at a time as each is ported. */
+/** Single Activity hosting the whole Compose phone app (ANDROID_GUIDE.md's Navigation Compose graph) --
+ * the real entry point now, launched by SplashActivity in place of the old per-screen View Activities. */
 class PhoneAppActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         Store.init(this)
+        val start = intent.getStringExtra("start") ?: "home"
         setContent {
             VistaarTheme {
                 Surface(modifier = Modifier.fillMaxSize(), color = N.bg) {
-                    VistaarNavHost(rememberNavController())
+                    VistaarNavHost(rememberNavController(), start)
                 }
             }
         }
@@ -38,8 +39,8 @@ class PhoneAppActivity : ComponentActivity() {
 }
 
 @Composable
-fun VistaarNavHost(nav: NavHostController) {
-    NavHost(navController = nav, startDestination = "home", modifier = Modifier.fillMaxSize().background(N.bg)) {
+fun VistaarNavHost(nav: NavHostController, start: String = "home") {
+    NavHost(navController = nav, startDestination = start, modifier = Modifier.fillMaxSize().background(N.bg)) {
         composable("home") { HomeScreen(nav) }
         composable("live") { LiveTvScreen(nav, source = 0) }
         composable("jio") { LiveTvScreen(nav, source = 1) }

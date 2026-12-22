@@ -85,7 +85,7 @@ class PhoneSettingsActivity : Activity() {
             Api.logoutRemote()
             runOnUiThread {
                 Store.clear(); Store.freeOnly = true; Catalog.reset()
-                goPhone(Intent(this, PhoneHomeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK or Intent.FLAG_ACTIVITY_NEW_TASK)); finish()
+                goPhone(Intent(this, PhoneAppActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK or Intent.FLAG_ACTIVITY_NEW_TASK)); finish()
             }
         }.start()
     }

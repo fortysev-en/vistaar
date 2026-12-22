@@ -53,6 +53,7 @@ import com.vistaar.tv.Catalog
 import com.vistaar.tv.Channel
 import com.vistaar.tv.PhoneLogo
 import com.vistaar.tv.PhonePlayerActivity
+import com.vistaar.tv.PhoneSettingsActivity
 import com.vistaar.tv.langName
 import com.vistaar.tv.ui.components.NavTab
 import com.vistaar.tv.ui.components.VBottomNav
@@ -85,7 +86,7 @@ fun HomeScreen(nav: NavHostController) {
 
     Scaffold(
         containerColor = N.bg,
-        topBar = { HomeHeader(onCast = {}, onSearch = { nav.navigate("live") }) },
+        topBar = { HomeHeader(onCast = {}, onSearch = { nav.navigate("live") }, onProfile = { ctx.startActivity(android.content.Intent(ctx, PhoneSettingsActivity::class.java)) }) },
         bottomBar = { VBottomNav(NavTab.Home) { nav.navigate(it.route) } },
     ) { padding ->
         if (pool.isEmpty() && scanning) {
@@ -143,7 +144,7 @@ private fun MiniPlayer(c: Channel, pool: List<Channel>, modifier: Modifier = Mod
 }
 
 @Composable
-private fun HomeHeader(onCast: () -> Unit, onSearch: () -> Unit) {
+private fun HomeHeader(onCast: () -> Unit, onSearch: () -> Unit, onProfile: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(N.bg, N.bg.copy(alpha = 0f))))
             .padding(start = 20.dp, end = 8.dp, top = 12.dp).height(60.dp),
@@ -154,6 +155,12 @@ private fun HomeHeader(onCast: () -> Unit, onSearch: () -> Unit) {
         Spacer(Modifier.width(0.dp).weight(1f))
         IconButton(onClick = onCast) { Icon(Icons.Outlined.Cast, "Cast to a TV", tint = N.textPrimary) }
         IconButton(onClick = onSearch) { Icon(Icons.Outlined.Search, "Search", tint = N.textPrimary) }
+        Box(
+            Modifier.padding(end = 4.dp).size(32.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                .background(Brush.linearGradient(listOf(N.accentGradientStart, N.accentGradientEnd)))
+                .clickable(onClick = onProfile),
+            contentAlignment = Alignment.Center,
+        ) { Text("PJ", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = N.primaryButtonText) }
     }
 }
 

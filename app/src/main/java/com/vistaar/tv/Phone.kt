@@ -11,7 +11,6 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
-import android.widget.Toast
 
 /**
  * Shared building blocks for the phone UI (Home/Live TV/Player), separate from the TV app's Theme.kt: the TV's
@@ -82,48 +81,3 @@ internal class PhoneLogo(ctx: Context, sizeDp: Int, radiusDp: Int, fill: Int = 0
     }
 }
 
-/** Bottom tab bar: Home / Live TV / Jio TV / Guide / Favorites. "Jio TV" shares PhoneLiveTvActivity with "Live TV"
- * (a source-filtered view of the same screen, not a separate one) -- [variant] disambiguates which of the two
- * is the active tab, since both resolve to the same Activity class. */
-internal fun Activity.phoneBottomNav(active: Class<out Activity>, variant: String = "default"): LinearLayout {
-    fun tab(label: String, icon: Int, cls: Class<out Activity>?, tabVariant: String = "default"): LinearLayout {
-        val on = cls == active && tabVariant == variant
-        val col = if (on) N.ACCENT else N.MUTED
-        val badge = FrameLayout(this).apply {
-            if (on) background = rr(0x2E5AA9FF, dp(14))
-            addView(picon(icon, 19, col), FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
-            layoutParams = LinearLayout.LayoutParams(dp(48), dp(28))
-        }
-        return LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
-            isClickable = true; isFocusable = true
-            // A borderless ripple (meant for round icon buttons) spilled circularly past the tab's own column
-            // edges here -- the ordinary bounded ripple keeps it inside this item, like any bottom-nav tab.
-            ripple()
-            addView(badge, LinearLayout.LayoutParams(-2, -2))
-            addView(ptxt(label, 12, col, if (on) 600 else 500), LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(4) })
-            layoutParams = LinearLayout.LayoutParams(0, -1, 1f)
-            pressScale(0.9f)
-            setOnClickListener {
-                if (cls == null) Toast.makeText(this@phoneBottomNav, "$label is coming soon", Toast.LENGTH_SHORT).show()
-                else if (!on) {
-                    val i = Intent(this@phoneBottomNav, cls).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                    if (tabVariant == "jio") i.putExtra("source", 1)
-                    goPhone(i)
-                    // Jio TV and Live TV are the same Activity (just a different variant): FLAG_ACTIVITY_SINGLE_TOP
-                    // reuses this very instance via onNewIntent() rather than creating a new one, so finishing it
-                    // here closed the only instance there was -- finish only when actually leaving this Activity.
-                    if (cls != this@phoneBottomNav::class.java) finish()
-                }
-            }
-        }
-    }
-    return LinearLayout(this).apply {
-        setPadding(dp(8), dp(8), dp(8), dp(16)); background = rr(0xF60E1014.toInt(), 0)
-        addView(tab("Home", R.drawable.ic_home, PhoneHomeActivity::class.java))
-        addView(tab("Live TV", R.drawable.ic_livetv, PhoneLiveTvActivity::class.java))
-        addView(tab("Jio TV", R.drawable.ic_crown, PhoneLiveTvActivity::class.java, "jio"))
-        addView(tab("Guide", R.drawable.ic_guide, PhoneGuideActivity::class.java))
-        addView(tab("Favorites", R.drawable.ic_star, PhoneFavoritesActivity::class.java))
-    }
-}

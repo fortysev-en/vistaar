@@ -198,7 +198,7 @@ class PhonePlayerActivity : Activity() {
             }
             addView(LinearLayout(this@PhonePlayerActivity).apply {
                 addView(pillBtn("Audio", R.drawable.ic_audio) { openAudio() }.apply { (layoutParams as LinearLayout.LayoutParams).marginEnd = dp(10) })
-                addView(pillBtn("Schedule", R.drawable.ic_guide) { goPhone(Intent(this@PhonePlayerActivity, PhoneGuideActivity::class.java)) })
+                addView(pillBtn("Schedule", R.drawable.ic_guide) { goPhone(Intent(this@PhonePlayerActivity, PhoneAppActivity::class.java).putExtra("start", "guide")) })
             }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(14); bottomMargin = dp(16) })
             addView(upNextRow, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(20) })
             addView(ptxt("More live channels", 16, N.TEXT, 600), LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = dp(6) })

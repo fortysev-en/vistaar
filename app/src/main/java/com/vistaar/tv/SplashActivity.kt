@@ -145,7 +145,7 @@ class SplashActivity : Activity() {
         if (Store.disclaimerV < DisclaimerActivity.VERSION) startActivity(Intent(this, DisclaimerActivity::class.java))
         else if (!isTv) {
             if (!Store.hasAccess) Store.freeOnly = true
-            startActivity(Intent(this, PhoneHomeActivity::class.java))
+            startActivity(Intent(this, PhoneAppActivity::class.java))
         } else {
             if (!Store.hasAccess) Store.freeOnly = true // Jio sign-in lives in Settings; nothing to sign in to here
             val home = Intent(this, HomeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
