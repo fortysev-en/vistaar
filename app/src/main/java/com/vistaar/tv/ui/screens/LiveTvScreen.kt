@@ -59,6 +59,7 @@ import com.vistaar.tv.ui.components.NavTab
 import com.vistaar.tv.ui.components.VBottomNav
 import com.vistaar.tv.ui.components.navigateTab
 import com.vistaar.tv.ui.components.pressScale
+import com.vistaar.tv.ui.components.shimmer
 import com.vistaar.tv.ui.theme.N
 
 /** source 0 = Live TV: the admin-curated community list, pulled server-side from Supabase ([Free]).
@@ -246,7 +247,11 @@ private fun ChannelRow(c: Channel, onClick: () -> Unit) {
         Column(Modifier.padding(start = 14.dp).weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (fav) Icon(Icons.Filled.Star, "Favorite", tint = N.accent, modifier = Modifier.size(14.dp).padding(end = 4.dp))
-                Text(programTitle, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = N.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (programTitle == "Loading\u2026") {
+                    Box(Modifier.padding(vertical = 2.dp).height(14.dp).fillMaxWidth(0.5f).clip(RoundedCornerShape(4.dp)).shimmer())
+                } else {
+                    Text(programTitle, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = N.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
             }
             val num = Catalog.numberOf(c.id)
             Text(

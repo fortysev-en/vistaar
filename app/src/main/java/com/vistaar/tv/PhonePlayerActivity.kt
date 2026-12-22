@@ -277,10 +277,37 @@ class PhonePlayerActivity : Activity() {
     /** Locked: only the unlock button itself stays tappable, so a pocket or a palm resting on the screen can't
      * zap the channel or back out mid-match. */
     private fun applyLock() {
-        val hidden = if (locked) View.INVISIBLE else View.VISIBLE
-        topRow.visibility = hidden; bottomRow.visibility = hidden
         lockBtn.background = rr(if (locked) 0x6EFFFFFF else 0, dp(22))
+        if (locked) {
+            ui.removeCallbacks(uiHideRunnable)
+            topRow.visibility = View.INVISIBLE; bottomRow.visibility = View.INVISIBLE
+        } else {
+            setControlsVisible(true)
+        }
     }
+
+    private var controlsShown = true
+    private val uiHideRunnable = Runnable { if (!locked) setControlsVisible(false) }
+
+    /** Controls fade in/out and auto-hide during playback (YouTube-style) instead of sitting on screen
+     * permanently -- a tap toggles them, any touch postpones the hide, and locking always wins. */
+    private fun setControlsVisible(show: Boolean) {
+        controlsShown = show
+        for (v in listOf(topRow, bottomRow)) {
+            v.animate().cancel()
+            if (show) {
+                if (v.visibility != View.VISIBLE) v.alpha = 0f
+                v.visibility = View.VISIBLE
+                v.animate().alpha(1f).setDuration(180).start()
+            } else {
+                v.animate().alpha(0f).setDuration(220).withEndAction { if (!controlsShown) v.visibility = View.INVISIBLE }.start()
+            }
+        }
+        ui.removeCallbacks(uiHideRunnable)
+        if (show && !locked) ui.postDelayed(uiHideRunnable, 3500)
+    }
+
+    private fun toggleControls() { if (!locked) setControlsVisible(!controlsShown) }
 
     /** MX Player-style transport gestures: a vertical drag starting on the left half of the video adjusts the
      * media volume, the right half adjusts screen brightness -- direction only locks in once the drag clears a
@@ -293,6 +320,7 @@ class PhonePlayerActivity : Activity() {
                 gestureStartX = e.x; gestureStartY = e.y; gestureMode = 0
                 gestureVolStart = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
                 gestureBriStart = currentBrightness()
+                if (controlsShown) ui.removeCallbacks(uiHideRunnable) // don't let it hide mid-interaction
             }
             MotionEvent.ACTION_MOVE -> {
                 val dx = e.x - gestureStartX; val dy = gestureStartY - e.y
@@ -314,7 +342,12 @@ class PhonePlayerActivity : Activity() {
                     }
                 }
             }
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> { gestureIndicator.visibility = View.GONE; gestureMode = 0 }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                gestureIndicator.visibility = View.GONE
+                if (gestureMode == 0 && e.actionMasked == MotionEvent.ACTION_UP) toggleControls()
+                else if (controlsShown && !locked) ui.postDelayed(uiHideRunnable, 3500)
+                gestureMode = 0
+            }
         }
         return true
     }
