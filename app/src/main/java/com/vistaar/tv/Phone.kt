@@ -46,7 +46,13 @@ internal fun Context.tapCircle(sizeDp: Int, content: View): FrameLayout = FrameL
 internal class PhoneLogo(ctx: Context, sizeDp: Int, radiusDp: Int, fill: Int = 0xFF1B1F27.toInt()) : FrameLayout(ctx) {
     private val img = ImageView(ctx).apply { scaleType = ImageView.ScaleType.FIT_CENTER; setPadding(ctx.dp(sizeDp / 8), ctx.dp(sizeDp / 10), ctx.dp(sizeDp / 8), ctx.dp(sizeDp / 10)) }
     private val ini = ctx.ptxt("", (sizeDp / 3).coerceAtLeast(10), N.TEXT, 700).apply { gravity = Gravity.CENTER }
-    init { background = rr(fill, ctx.dp(radiusDp)); clipRound(ctx.dp(radiusDp)); addView(ini, LayoutParams(-1, -1)); addView(img, LayoutParams(-1, -1)) }
+    init {
+        background = rr(fill, ctx.dp(radiusDp)); clipRound(ctx.dp(radiusDp)); addView(ini, LayoutParams(-1, -1)); addView(img, LayoutParams(-1, -1))
+        // Without a fixed size of its own, a MATCH_PARENT ImageView inside a WRAP_CONTENT parent falls back to
+        // the loaded drawable's raw pixel size once a logo image lands -- some channel logo assets are large
+        // navy "show card" graphics, not small icons, so this ballooned to fill (and blow out) the whole row.
+        layoutParams = android.view.ViewGroup.LayoutParams(ctx.dp(sizeDp), ctx.dp(sizeDp))
+    }
     fun bind(ch: Channel) {
         ini.text = ch.name.split(' ').filter { it.isNotEmpty() }.take(2).joinToString("") { it.first().uppercase() }
         ini.visibility = View.VISIBLE
