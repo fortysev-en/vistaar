@@ -79,24 +79,32 @@ class PhoneHomeActivity : Activity() {
 
     private fun heroCard(c: Channel, pool: List<Channel>): View {
         val art = ArtView(this, c.id.toInt())
-        val shade = View(this).apply { background = GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP, intArrayOf(0xE6070809.toInt(), 0)) }
-        val logo = PhoneLogo(this, 24, 6)
+        // Two-stage scrim: a soft lift from the very bottom plus a shallower one most of the way up, so title
+        // text is always legible against the art without flattening the whole card to one block of black.
+        val shade = View(this).apply { background = GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP, intArrayOf(0xF2070809.toInt(), 0x66070809.toInt(), 0)) }
+        val logo = PhoneLogo(this, 40, 11)
         logo.bind(c)
-        val title = ptxt(Catalog.label(c), 20, N.TEXT, 600)
+        val title = ptxt(Catalog.label(c), 21, N.TEXT, 700).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
         val sub = ptxt(langName(c.lang) + (if (c.hd) " · HD" else ""), 13, N.TEXT2)
         val live = ptxt("LIVE", 11, N.TEXT, 700).apply { setPadding(dp(8), dp(2), dp(8), dp(2)); background = rr(N.LIVE, dp(6)) }
+        val playBtn = tapCircle(46, picon(R.drawable.ic_play, 18, N.INK)).apply { background = rr(N.ACCENT, dp(23)); setOnClickListener { play(c, pool) } }
         return FrameLayout(this).apply {
             clipRound(dp(22)); isClickable = true; setOnClickListener { play(c, pool) }
+            elevation = dp(10).toFloat()
             addView(art, FrameLayout.LayoutParams(-1, -1))
             addView(shade, FrameLayout.LayoutParams(-1, -1))
             addView(live, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START).apply { setMargins(dp(16), dp(16), 0, 0) })
             addView(LinearLayout(this@PhoneHomeActivity).apply {
-                orientation = LinearLayout.VERTICAL
-                addView(LinearLayout(this@PhoneHomeActivity).apply { gravity = Gravity.CENTER_VERTICAL; addView(logo); addView(ptxt(Catalog.label(c), 13, N.TEXT2), LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(8) }) })
-                addView(title, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(6) })
-                addView(sub, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(2) })
-            }, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.START).apply { setMargins(dp(16), 0, dp(16), dp(16)) })
-            layoutParams = LinearLayout.LayoutParams(dp(334), dp(224)).apply { marginEnd = dp(12) }
+                gravity = Gravity.CENTER_VERTICAL
+                addView(logo)
+                addView(LinearLayout(this@PhoneHomeActivity).apply {
+                    orientation = LinearLayout.VERTICAL
+                    addView(title)
+                    addView(sub, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(2) })
+                }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(12) })
+                addView(playBtn)
+            }, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM or Gravity.START).apply { setMargins(dp(16), 0, dp(16), dp(16)) })
+            layoutParams = LinearLayout.LayoutParams(dp(334), dp(224)).apply { marginEnd = dp(14); topMargin = dp(4) }
         }
     }
 
@@ -106,9 +114,9 @@ class PhoneHomeActivity : Activity() {
         logo.bind(c)
         val live = ptxt("LIVE", 10, N.TEXT, 700).apply { setPadding(dp(6), dp(1), dp(6), dp(1)); background = rr(N.LIVE, dp(5)) }
         val art2 = FrameLayout(this).apply {
-            clipRound(dp(14))
+            clipRound(dp(14)); elevation = dp(4).toFloat()
             addView(art, FrameLayout.LayoutParams(-1, -1)); addView(live, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START).apply { setMargins(dp(8), dp(8), 0, 0) })
-            addView(logo, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.START).apply { setMargins(dp(8), 0, 0, dp(10)) })
+            addView(logo, FrameLayout.LayoutParams(dp(26), dp(26), Gravity.BOTTOM or Gravity.START).apply { setMargins(dp(8), 0, 0, dp(10)) })
             layoutParams = LinearLayout.LayoutParams(-1, dp(112))
         }
         return LinearLayout(this).apply {
