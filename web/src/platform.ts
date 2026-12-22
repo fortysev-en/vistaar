@@ -101,7 +101,9 @@ export const Platform = {
    * fetchBytes/postBytes contract; only the transport differs (Luna's bridge vs. a loopback HTTP call). */
   relay(method: string, params: unknown, timeoutMs = 20000): Promise<any> {
     if (this.hasService) {
-      return this.luna(method, params, timeoutMs).catch((e) => cloudRelay(method, params, timeoutMs).then((res) => res, () => { throw e }))
+      // The rejection logged on total failure must be cloudRelay's own -- it's the last thing tried, and the
+      // native error it's replacing here was already useless for telling the two failures apart.
+      return this.luna(method, params, timeoutMs).catch(() => cloudRelay(method, params, timeoutMs))
     }
     if (this.isTizen) {
       const call = () => fetch('http://127.0.0.1:' + TIZEN_RELAY_PORT + '/' + method, { method: 'POST', body: JSON.stringify(params) }).then((r) => r.json())
@@ -119,9 +121,11 @@ export const Platform = {
         // all the way back to our own server (which can't be on the TV's own Indian/Jio network), try the request
         // directly from the device itself -- see directRelay above for why that's worth a shot here.
         directRelay(method, params, timeoutMs)
-      ).catch((e) =>
-        // Last resort: see cloudRelay above for why this is never the default.
-        cloudRelay(method, params, timeoutMs).then((res) => res, () => { throw e })
+      ).catch(() =>
+        // Last resort: see cloudRelay above for why this is never the default. On total failure the rejection
+        // callers see (and log) must be cloudRelay's own, not whatever the native/direct attempts failed with --
+        // those are already known not to be it.
+        cloudRelay(method, params, timeoutMs)
       )
     }
     return Promise.reject(new Error('no relay available'))
