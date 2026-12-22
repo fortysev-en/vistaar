@@ -14,6 +14,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.vistaar.tv.ui.screens.HomeScreen
+import com.vistaar.tv.ui.screens.LiveTvScreen
 import com.vistaar.tv.ui.theme.N
 import com.vistaar.tv.ui.theme.VistaarTheme
 
@@ -38,5 +39,7 @@ class PhoneAppActivity : ComponentActivity() {
 fun VistaarNavHost(nav: NavHostController) {
     NavHost(navController = nav, startDestination = "home", modifier = Modifier.fillMaxSize().background(N.bg)) {
         composable("home") { HomeScreen(nav) }
+        composable("live") { LiveTvScreen(nav, source = 0) }
+        composable("jio") { LiveTvScreen(nav, source = 1) }
     }
 }
