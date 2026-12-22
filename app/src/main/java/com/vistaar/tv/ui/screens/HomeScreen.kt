@@ -72,6 +72,7 @@ import com.vistaar.tv.langName
 import com.vistaar.tv.ui.components.NavTab
 import com.vistaar.tv.ui.components.VBottomNav
 import com.vistaar.tv.ui.components.navigateTab
+import com.vistaar.tv.ui.components.pressScale
 import com.vistaar.tv.ui.theme.N
 
 /** AndHome: hero carousel, continue watching, favorites, mini-player, bottom nav. Hero art and channel logos
@@ -244,7 +245,7 @@ private fun Section(title: String, action: String, onAction: () -> Unit, content
 @Composable
 private fun HeroCard(c: Channel, pool: List<Channel>, autoplayMuted: Boolean, onPlay: (Channel, List<Channel>) -> Unit) {
     Box(
-        Modifier.width(334.dp).height(224.dp).clip(RoundedCornerShape(22.dp)).clickable { onPlay(c, pool) },
+        Modifier.width(334.dp).height(224.dp).clip(RoundedCornerShape(22.dp)).pressScale { onPlay(c, pool) },
     ) {
         AndroidView(factory = { ArtView(it, c.id.toInt()) }, modifier = Modifier.fillMaxSize())
         if (autoplayMuted) HeroPreview(c, Modifier.fillMaxSize())
@@ -268,7 +269,7 @@ private fun HeroCard(c: Channel, pool: List<Channel>, autoplayMuted: Boolean, on
 
 @Composable
 private fun ContinueCard(c: Channel, pool: List<Channel>, onPlay: (Channel, List<Channel>) -> Unit) {
-    Column(Modifier.width(200.dp).clip(RoundedCornerShape(14.dp)).clickable { onPlay(c, pool) }) {
+    Column(Modifier.width(200.dp).clip(RoundedCornerShape(14.dp)).pressScale { onPlay(c, pool) }) {
         Box(Modifier.fillMaxWidth().height(112.dp).clip(RoundedCornerShape(14.dp))) {
             AndroidView(factory = { ArtView(it, c.id.toInt()) }, modifier = Modifier.fillMaxSize())
             Row(Modifier.align(Alignment.TopStart).padding(8.dp).background(N.live, RoundedCornerShape(5.dp)).padding(horizontal = 6.dp, vertical = 1.dp)) {
@@ -285,7 +286,7 @@ private fun ContinueCard(c: Channel, pool: List<Channel>, onPlay: (Channel, List
 
 @Composable
 private fun FavCircle(c: Channel, pool: List<Channel>, onPlay: (Channel, List<Channel>) -> Unit) {
-    Column(Modifier.width(64.dp).clip(RoundedCornerShape(16.dp)).clickable { onPlay(c, pool) }, horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.width(64.dp).clip(RoundedCornerShape(16.dp)).pressScale { onPlay(c, pool) }, horizontalAlignment = Alignment.CenterHorizontally) {
         AndroidView(factory = { ctx -> PhoneLogo(ctx, 60, 30).apply { bind(c) } })
         Text(Catalog.label(c), Modifier.padding(top = 6.dp), fontSize = 11.sp, color = N.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
@@ -296,7 +297,7 @@ private fun FavCircle(c: Channel, pool: List<Channel>, onPlay: (Channel, List<Ch
 @Composable
 private fun MyPlaylistCard(modifier: Modifier = Modifier, onClick: () -> Unit) {
     Row(
-        modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(N.surface2).clickable(onClick = onClick)
+        modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(N.surface2).pressScale(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

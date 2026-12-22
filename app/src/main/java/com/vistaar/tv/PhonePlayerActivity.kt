@@ -296,7 +296,10 @@ class PhonePlayerActivity : Activity() {
             }
             MotionEvent.ACTION_MOVE -> {
                 val dx = e.x - gestureStartX; val dy = gestureStartY - e.y
-                if (gestureMode == 0 && abs(dy) > dp(24) && abs(dy) > abs(dx)) gestureMode = if (gestureStartX < v.width / 2f) 1 else 2
+                if (gestureMode == 0 && abs(dy) > dp(24) && abs(dy) > abs(dx)) {
+                    gestureMode = if (gestureStartX < v.width / 2f) 1 else 2
+                    v.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
+                }
                 if (gestureMode != 0) {
                     val frac = (dy / (v.height * 0.66f)).coerceIn(-1f, 1f)
                     if (gestureMode == 1) {
@@ -330,6 +333,7 @@ class PhonePlayerActivity : Activity() {
     private fun setBrightness(v: Float) { window.attributes = window.attributes.apply { screenBrightness = v } }
 
     private fun toggleFav() {
+        fav.performHapticFeedback(android.view.HapticFeedbackConstants.CONFIRM)
         val ch = channels[index]; Catalog.toggleFav(ch.id); paintFav(ch)
     }
     private fun paintFav(ch: Channel) {

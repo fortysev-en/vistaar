@@ -31,7 +31,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -48,10 +50,12 @@ import com.vistaar.tv.PhonePlayerActivity
 import com.vistaar.tv.ui.components.NavTab
 import com.vistaar.tv.ui.components.VBottomNav
 import com.vistaar.tv.ui.components.navigateTab
+import com.vistaar.tv.ui.components.pressScale
 import com.vistaar.tv.ui.theme.N
 
 /** AndFavorites: a 2-column grid, program-first card text matching Live TV/Guide, with an Edit mode that shows
  * a remove button per card (drag-to-reorder from the mockup isn't built -- Move/Rename already live on TV/web). */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun FavoritesScreen(nav: NavHostController) {
     var favs by remember { mutableStateOf(Catalog.favourites()) }
@@ -118,7 +122,13 @@ fun FavoritesScreen(nav: NavHostController) {
                     horizontalArrangement = Arrangement.spacedBy(14.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
-                    items(favs, key = { it.id }) { c -> FavCard(c, editing, onPlay = { play(c) }, onRemove = { Catalog.toggleFav(c.id); favs = Catalog.favourites() }) }
+                    items(favs, key = { it.id }) { c ->
+                        FavCard(
+                            c, editing, Modifier.animateItemPlacement(),
+                            onPlay = { play(c) },
+                            onRemove = { Catalog.toggleFav(c.id); favs = Catalog.favourites() },
+                        )
+                    }
                 }
             }
         }
@@ -126,9 +136,10 @@ fun FavoritesScreen(nav: NavHostController) {
 }
 
 @Composable
-private fun FavCard(c: Channel, editing: Boolean, onPlay: () -> Unit, onRemove: () -> Unit) {
+private fun FavCard(c: Channel, editing: Boolean, modifier: Modifier = Modifier, onPlay: () -> Unit, onRemove: () -> Unit) {
     var programTitle by remember(c.id) { mutableStateOf("") }
     var progress by remember(c.id) { mutableStateOf(0f) }
+    val haptic = LocalHapticFeedback.current
     DisposableEffect(c.id) {
         Epg.load(c.id) { list ->
             val p = Epg.now(list)
@@ -137,9 +148,9 @@ private fun FavCard(c: Channel, editing: Boolean, onPlay: () -> Unit, onRemove: 
         }
         onDispose {}
     }
-    Box {
+    Box(modifier) {
         Column {
-            Box(Modifier.fillMaxWidth().height(100.dp).clip(RoundedCornerShape(16.dp)).clickable(enabled = !editing, onClick = onPlay)) {
+            Box(Modifier.fillMaxWidth().height(100.dp).clip(RoundedCornerShape(16.dp)).pressScale(enabled = !editing, onClick = onPlay)) {
                 AndroidView(factory = { ArtView(it, c.id.toInt()) }, modifier = Modifier.fillMaxSize())
                 Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.3f to Color.Transparent, 1f to N.bg.copy(alpha = 0.88f))))
                 Text(
@@ -161,7 +172,10 @@ private fun FavCard(c: Channel, editing: Boolean, onPlay: () -> Unit, onRemove: 
         if (editing) {
             Box(
                 Modifier.align(Alignment.TopEnd).padding(end = 6.dp).size(28.dp).clip(RoundedCornerShape(14.dp))
-                    .background(N.primaryButtonFill).clickable(onClick = onRemove),
+                    .background(N.primaryButtonFill).clickable {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        onRemove()
+                    },
                 contentAlignment = Alignment.Center,
             ) { Text("\u2212", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = N.primaryButtonText) }
         }

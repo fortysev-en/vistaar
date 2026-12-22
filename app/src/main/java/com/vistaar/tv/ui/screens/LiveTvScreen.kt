@@ -58,6 +58,7 @@ import com.vistaar.tv.PhonePlayerActivity
 import com.vistaar.tv.ui.components.NavTab
 import com.vistaar.tv.ui.components.VBottomNav
 import com.vistaar.tv.ui.components.navigateTab
+import com.vistaar.tv.ui.components.pressScale
 import com.vistaar.tv.ui.theme.N
 
 /** source 0 = Live TV: the admin-curated community list, pulled server-side from Supabase ([Free]).
@@ -237,7 +238,7 @@ private fun ChannelRow(c: Channel, onClick: () -> Unit) {
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
-            .clickable(onClick = onClick)
+            .pressScale(onClick = onClick)
             .padding(horizontal = 8.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

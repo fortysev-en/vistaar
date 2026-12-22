@@ -1,5 +1,9 @@
 package com.vistaar.tv.ui.components
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -16,12 +20,16 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -57,26 +65,38 @@ enum class NavTab(val label: String, val iconRes: Int, val route: String) {
  * Home card) -- the bar still shows for quick navigation elsewhere, just with no tab marked selected. */
 @Composable
 fun VBottomNav(current: NavTab?, onSelect: (NavTab) -> Unit) {
+    val haptic = LocalHapticFeedback.current
     Row(
         Modifier.fillMaxWidth().height(80.dp).background(N.surface1.copy(alpha = 0.96f)).padding(PaddingValues(top = 8.dp, bottom = 16.dp, start = 8.dp, end = 8.dp)),
         horizontalArrangement = Arrangement.SpaceEvenly,
     ) {
         NavTab.entries.forEach { tab ->
             val selected = tab == current
-            val tint = if (selected) N.accentGradientStart else N.textTertiary
+            // Animated instead of an instant colour/size swap -- the pill eases in and the icon settles with a
+            // tiny spring pop, instead of a flat on/off toggle, same idea as the card press-scale elsewhere.
+            val tint by animateColorAsState(if (selected) N.accentGradientStart else N.textTertiary, label = "navTint")
+            val pillColor by animateColorAsState(if (selected) N.accent.copy(alpha = 0.18f) else Color.Transparent, label = "navPill")
+            val iconScale by animateFloatAsState(
+                if (selected) 1f else 0.9f,
+                animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow),
+                label = "navIconScale",
+            )
             Column(
                 Modifier.width(0.dp).weight(1f)
-                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onSelect(tab) },
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
+                        if (!selected) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onSelect(tab)
+                    },
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Row(
                     Modifier.size(width = 56.dp, height = 30.dp)
-                        .background(if (selected) N.accent.copy(alpha = 0.18f) else Color.Transparent, RoundedCornerShape(15.dp)),
+                        .background(pillColor, RoundedCornerShape(15.dp)),
                     horizontalArrangement = Arrangement.Center,
                 ) {
                     Image(
                         painterResource(tab.iconRes), tab.label,
-                        Modifier.size(19.dp).align(Alignment.CenterVertically),
+                        Modifier.size(19.dp).align(Alignment.CenterVertically).graphicsLayer { scaleX = iconScale; scaleY = iconScale },
                         colorFilter = ColorFilter.tint(tint),
                     )
                 }
