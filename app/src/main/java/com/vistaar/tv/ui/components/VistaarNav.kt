@@ -42,6 +42,11 @@ import com.vistaar.tv.ui.theme.N
 /** Tab switch via a bottom-nav tap: single-top, restores each tab's saved scroll/state instead of rebuilding it
  * from scratch, and never grows the back stack -- the whole reason bottom-nav tabs felt like they lagged. */
 fun NavHostController.navigateTab(route: String) {
+    // A non-tab screen (My Playlist) is pushed on top of a tab rather than swapped in like a sibling, so it sits
+    // in the back stack with no saved state of its own -- the popUpTo+restoreState dance below silently no-ops
+    // for it (there's nothing to restore). Popping straight back to the tab if it's already on the stack handles
+    // that case directly; only a genuine sibling-tab switch falls through to the save/restore logic.
+    if (popBackStack(route, inclusive = false)) return
     navigate(route) {
         popUpTo(graph.findStartDestination().id) { saveState = true }
         launchSingleTop = true
