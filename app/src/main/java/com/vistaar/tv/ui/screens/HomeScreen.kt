@@ -37,6 +37,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -57,6 +58,7 @@ import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.media3.common.C
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import androidx.navigation.NavHostController
@@ -133,12 +135,58 @@ fun HomeScreen(nav: NavHostController) {
             // Top row is what the viewer was actually watching, not just the first few channels in plan order --
             // falls back to the plain channel pool only on a fresh install with no watch history yet.
             val heroPool = recents.ifEmpty { pool }
+            val heroCards = heroPool.take(4)
+
+            // Resolving a stream and buffering its first segment is what made a freshly-swiped-to card take over
+            // a second to start -- keeping the snapped card's immediate neighbours already resolved and prepared
+            // (buffering, but muted with no attached PlayerView, so nothing decodes or renders off-screen) means
+            // a swipe just re-points an already-ready player instead of building one from scratch.
+            val heroPlayers = remember { mutableStateMapOf<Long, ExoPlayer>() }
+            val heroWindowIds = heroCards.indices.filter { kotlin.math.abs(it - heroSnappedIndex) <= 1 }.map { heroCards[it].id }
+            LaunchedEffect(heroWindowIds) {
+                val stale = heroPlayers.keys - heroWindowIds.toSet()
+                stale.forEach { id -> heroPlayers.remove(id)?.release() }
+                heroWindowIds.forEach { id ->
+                    if (id in heroPlayers) return@forEach
+                    val c = heroCards.first { it.id == id }
+                    val player = ExoPlayer.Builder(ctx).build().apply {
+                        volume = 0f; playWhenReady = true
+                        setAudioAttributes(androidx.media3.common.AudioAttributes.DEFAULT, false)
+                        trackSelectionParameters = trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, true).build()
+                    }
+                    heroPlayers[id] = player
+                    Thread {
+                        try {
+                            val r = Streams.resolve(c)
+                            val src = Streams.source(c, r.play, r.cur?.srno ?: 0)
+                            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                                if (heroPlayers[id] === player) { player.setMediaSource(src); player.prepare() }
+                            }
+                        } catch (_: Exception) { /* preview is decorative; the static art underneath is enough on failure */ }
+                    }.start()
+                }
+            }
+            val heroLifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
+            DisposableEffect(heroLifecycleOwner) {
+                val observer = LifecycleEventObserver { _, event ->
+                    when (event) {
+                        Lifecycle.Event.ON_PAUSE -> heroPlayers.values.forEach { it.pause() }
+                        Lifecycle.Event.ON_RESUME -> heroPlayers.values.forEach { it.play() }
+                        else -> {}
+                    }
+                }
+                heroLifecycleOwner.lifecycle.addObserver(observer)
+                onDispose {
+                    heroLifecycleOwner.lifecycle.removeObserver(observer)
+                    heroPlayers.values.forEach { it.release() }; heroPlayers.clear()
+                }
+            }
             LazyRow(
                 state = heroListState, flingBehavior = rememberSnapFlingBehavior(heroListState),
                 contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                itemsIndexed(heroPool.take(4), key = { _, c -> c.id }) { i, c ->
-                    HeroCard(c, heroPool, autoplayMuted = i == heroSnappedIndex) { ch, p -> play(ch, p) }
+                itemsIndexed(heroCards, key = { _, c -> c.id }) { i, c ->
+                    HeroCard(c, heroPool, autoplayMuted = i == heroSnappedIndex, previewPlayer = heroPlayers[c.id]) { ch, p -> play(ch, p) }
                 }
             }
             Section(title = "Continue watching") {
@@ -186,43 +234,16 @@ private fun MiniPlayer(c: Channel, pool: List<Channel>, modifier: Modifier = Mod
     }
 }
 
-/** The first (topmost) hero card only: a real, muted live preview behind the title/meta, like a streaming app's
- * hero banner -- every other hero card stays the plain static backdrop. Resolves the same way PhonePlayerActivity
- * does (off the main thread; Jio streams need that network round trip), and tears the player down whenever this
- * leaves composition (tab switch) or the app backgrounds, so it never keeps decoding off-screen. */
+/** Attaches a pre-warmed hero preview player (see HomeScreen's heroPlayers) to a PlayerView -- the player itself
+ * is owned and resolved up in HomeScreen so a swipe just re-points an already-buffering player instead of
+ * building and resolving a new one from scratch. */
 @Composable
-private fun HeroPreview(c: Channel, modifier: Modifier = Modifier) {
-    val ctx = LocalContext.current
-    val lifecycleOwner = LocalLifecycleOwner.current
-    val player = remember(c.id) {
-        ExoPlayer.Builder(ctx).build().apply {
-            volume = 0f; playWhenReady = true
-            // Silent and decorative -- it must never fight another app (or Vistaar's own full player) for audio focus.
-            setAudioAttributes(androidx.media3.common.AudioAttributes.DEFAULT, false)
-        }
-    }
-
-    DisposableEffect(c.id, lifecycleOwner) {
-        var live = true
-        Thread {
-            try {
-                val r = Streams.resolve(c)
-                val src = Streams.source(c, r.play, r.cur?.srno ?: 0)
-                android.os.Handler(android.os.Looper.getMainLooper()).post { if (live) { player.setMediaSource(src); player.prepare() } }
-            } catch (_: Exception) { /* preview is decorative; the static art underneath is enough on failure */ }
-        }.start()
-        val observer = LifecycleEventObserver { _, event ->
-            when (event) {
-                Lifecycle.Event.ON_PAUSE -> player.pause()
-                Lifecycle.Event.ON_RESUME -> player.play()
-                else -> {}
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { live = false; lifecycleOwner.lifecycle.removeObserver(observer); player.release() }
-    }
-
-    AndroidView(factory = { PlayerView(it).apply { useController = false; this.player = player } }, modifier = modifier)
+private fun HeroPreview(player: ExoPlayer, modifier: Modifier = Modifier) {
+    AndroidView(
+        factory = { PlayerView(it).apply { useController = false } },
+        update = { it.player = player },
+        modifier = modifier,
+    )
 }
 
 @Composable
@@ -254,12 +275,12 @@ private fun Section(title: String, action: String? = null, onAction: (() -> Unit
 }
 
 @Composable
-private fun HeroCard(c: Channel, pool: List<Channel>, autoplayMuted: Boolean, onPlay: (Channel, List<Channel>) -> Unit) {
+private fun HeroCard(c: Channel, pool: List<Channel>, autoplayMuted: Boolean, previewPlayer: ExoPlayer?, onPlay: (Channel, List<Channel>) -> Unit) {
     Box(
         Modifier.width(334.dp).height(224.dp).clip(RoundedCornerShape(22.dp)).pressScale { onPlay(c, pool) },
     ) {
         AndroidView(factory = { ArtView(it, c.id.toInt()) }, modifier = Modifier.fillMaxSize())
-        if (autoplayMuted) HeroPreview(c, Modifier.fillMaxSize())
+        if (autoplayMuted && previewPlayer != null) HeroPreview(previewPlayer, Modifier.fillMaxSize())
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.3f to androidx.compose.ui.graphics.Color.Transparent, 1f to N.bg.copy(alpha = 0.9f))))
         Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.SpaceBetween) {
             Row(
