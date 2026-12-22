@@ -89,7 +89,7 @@ class PhoneHomeActivity : Activity() {
         val live = ptxt("LIVE", 11, N.TEXT, 700).apply { setPadding(dp(8), dp(2), dp(8), dp(2)); background = rr(N.LIVE, dp(6)) }
         val playBtn = tapCircle(46, picon(R.drawable.ic_play, 18, N.INK)).apply { background = rr(N.ACCENT, dp(23)); setOnClickListener { play(c, pool) } }
         return FrameLayout(this).apply {
-            clipRound(dp(22)); isClickable = true; setOnClickListener { play(c, pool) }
+            clipRound(dp(22)); isClickable = true; setOnClickListener { play(c, pool) }; ripple()
             elevation = dp(10).toFloat()
             addView(art, FrameLayout.LayoutParams(-1, -1))
             addView(shade, FrameLayout.LayoutParams(-1, -1))
@@ -120,7 +120,7 @@ class PhoneHomeActivity : Activity() {
             layoutParams = LinearLayout.LayoutParams(-1, dp(112))
         }
         return LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; isClickable = true; setOnClickListener { play(c, pool) }
+            orientation = LinearLayout.VERTICAL; isClickable = true; setOnClickListener { play(c, pool) }; ripple()
             addView(art2)
             addView(ptxt(Catalog.label(c), 14, N.TEXT, 600).apply { maxLines = 1 }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(8) })
             addView(ptxt(langName(c.lang), 12, N.MUTED), LinearLayout.LayoutParams(-2, -2))
@@ -164,7 +164,7 @@ class PhoneHomeActivity : Activity() {
             val art = ArtView(this, np.id.toInt())
             miniBarHost.addView(LinearLayout(this).apply {
                 gravity = Gravity.CENTER_VERTICAL; setPadding(dp(6), 0, dp(12), 0); isClickable = true
-                background = rr(0xFF1A1D24.toInt(), dp(16)); setOnClickListener { play(np, recents) }
+                background = rr(0xFF1A1D24.toInt(), dp(16)); clipRound(dp(16)); setOnClickListener { play(np, recents) }; ripple()
                 addView(FrameLayout(this@PhoneHomeActivity).apply { clipRound(dp(10)); addView(art, FrameLayout.LayoutParams(-1, -1)) }, LinearLayout.LayoutParams(dp(76), dp(44)))
                 addView(LinearLayout(this@PhoneHomeActivity).apply {
                     orientation = LinearLayout.VERTICAL

@@ -61,10 +61,10 @@ class PhoneGuideActivity : Activity() {
             val on = now in p.start..p.end; val past = p.end <= now
             return LinearLayout(this@PhoneGuideActivity).apply {
                 orientation = LinearLayout.VERTICAL; setPadding(dp(12), 0, dp(12), 0); gravity = Gravity.CENTER_VERTICAL
-                background = rr(if (on) N.TEXT else if (past) N.SURFACE2 else N.SURFACE, dp(12))
+                background = rr(if (on) N.TEXT else if (past) N.SURFACE2 else N.SURFACE, dp(12)); clipRound(dp(12))
                 addView(ptxt(p.title, 14, if (on) N.INK else if (past) N.DIM else N.TEXT, if (on) 600 else 500).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END; layoutParams = LinearLayout.LayoutParams(dp(160), -2) })
                 addView(ptxt(fmtRange(p), 12, if (on) N.INK2 else N.MUTED, mono = true), LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(2) })
-                isClickable = true; setOnClickListener { openDetails(ch, p) }
+                isClickable = true; setOnClickListener { openDetails(ch, p) }; ripple()
                 layoutParams = LinearLayout.LayoutParams(-2, dp(60)).apply { marginEnd = dp(8) }
             }
         }

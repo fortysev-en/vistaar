@@ -73,7 +73,7 @@ class PhoneFavoritesActivity : Activity() {
             setOnClickListener { Catalog.toggleFav(c.id); render() }
         }
         val thumb = FrameLayout(this).apply {
-            clipRound(dp(16)); isClickable = true; setOnClickListener { if (!editing) play(c, pool) }
+            clipRound(dp(16)); isClickable = true; setOnClickListener { if (!editing) play(c, pool) }; ripple()
             addView(art, FrameLayout.LayoutParams(-1, -1))
             addView(View(this@PhoneFavoritesActivity).apply { background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0, 0xE0070809.toInt())) }, FrameLayout.LayoutParams(-1, -1))
             addView(logo, FrameLayout.LayoutParams(dp(30), dp(30), Gravity.BOTTOM or Gravity.START).apply { setMargins(dp(8), 0, 0, dp(8)) })

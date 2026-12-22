@@ -46,6 +46,7 @@ class PhoneLiveTvActivity : Activity() {
             lateinit var h: VH
             val row = LinearLayout(p.context).apply {
                 gravity = Gravity.CENTER_VERTICAL; setPadding(dp(8), dp(10), dp(8), dp(10)); isClickable = true
+                ripple() // a 1600+ row scrolling list with no tap feedback at all reads as unresponsive
                 layoutParams = RecyclerView.LayoutParams(-1, -2)
             }
             h = VH(row)

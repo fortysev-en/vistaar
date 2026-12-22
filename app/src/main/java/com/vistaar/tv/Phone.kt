@@ -32,6 +32,13 @@ internal fun Context.picon(res: Int, sizeDp: Int, color: Int = N.TEXT) =
 internal fun Activity.goPhone(i: Intent) { startActivity(i); overridePendingTransition(R.anim.phone_fade_in, R.anim.phone_fade_out) }
 internal fun Activity.finishPhone() { finish(); overridePendingTransition(R.anim.phone_fade_in, R.anim.phone_fade_out) }
 
+/** The standard bounded Android ripple, as a foreground drawable. Several clickable cards and list rows across
+ * the phone screens set isClickable with no visual feedback at all, which reads as unresponsive on a tap. */
+internal fun View.ripple() {
+    val tv = TypedValue(); context.theme.resolveAttribute(android.R.attr.selectableItemBackground, tv, true)
+    foreground = androidx.core.content.ContextCompat.getDrawable(context, tv.resourceId)
+}
+
 /** A round touch target with a ripple and centered content, the phone equivalent of the TV's focusSkin() rings. */
 internal fun Context.tapCircle(sizeDp: Int, content: View): FrameLayout = FrameLayout(this).apply {
     isClickable = true; isFocusable = true; background = rr(0, dp(sizeDp / 2))

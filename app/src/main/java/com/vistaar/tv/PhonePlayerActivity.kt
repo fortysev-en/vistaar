@@ -209,7 +209,7 @@ class PhonePlayerActivity : Activity() {
                 addView(ptxt("Playback error", 20, N.TEXT, 600))
                 addView(errMsg, LinearLayout.LayoutParams(dp(280), -2).apply { topMargin = dp(10) })
                 addView(ptxt("Try again", 16, N.INK, 600).apply {
-                    setPadding(dp(20), dp(12), dp(20), dp(12)); background = rr(N.TEXT, dp(20)); isClickable = true; setOnClickListener { tune(index) }
+                    setPadding(dp(20), dp(12), dp(20), dp(12)); background = rr(N.TEXT, dp(20)); clipRound(dp(20)); isClickable = true; setOnClickListener { tune(index) }; ripple()
                 }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(20) })
             }, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
         }
@@ -289,7 +289,7 @@ class PhonePlayerActivity : Activity() {
         val title = ptxt("", 14, N.TEXT, 600).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
         Epg.load(c.id) { list -> title.text = Epg.now(list)?.title ?: "Off air" }
         return LinearLayout(this).apply {
-            gravity = Gravity.CENTER_VERTICAL; setPadding(dp(4), dp(8), dp(4), dp(8)); isClickable = true; setOnClickListener { tune(i) }
+            gravity = Gravity.CENTER_VERTICAL; setPadding(dp(4), dp(8), dp(4), dp(8)); isClickable = true; setOnClickListener { tune(i) }; ripple()
             addView(FrameLayout(this@PhonePlayerActivity).apply { clipRound(dp(10)); addView(a, FrameLayout.LayoutParams(-1, -1)) }, LinearLayout.LayoutParams(dp(88), dp(50)))
             addView(LinearLayout(this@PhonePlayerActivity).apply { orientation = LinearLayout.VERTICAL; addView(title); addView(ptxt(Catalog.label(c), 12, N.MUTED)) }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(12) })
         }
@@ -313,7 +313,7 @@ class PhonePlayerActivity : Activity() {
             val sub = listOfNotNull(f.channelCount.takeIf { it > 0 }?.let { "$it ch" }, f.codecs).joinToString("  \u00b7  ")
             val on = selected.contains(f)
             audioList.addView(LinearLayout(this).apply {
-                gravity = Gravity.CENTER_VERTICAL; setPadding(dp(4), dp(14), dp(4), dp(14)); isClickable = true
+                gravity = Gravity.CENTER_VERTICAL; setPadding(dp(4), dp(14), dp(4), dp(14)); isClickable = true; ripple()
                 setOnClickListener {
                     (f.language?.takeIf { it.isNotEmpty() && it != "und" } ?: f.label ?: "").takeIf { it.isNotEmpty() }?.let { Store.setAudioPref(channels[index].id, it) }
                     player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setOverrideForType(TrackSelectionOverride(group, idx)).build()
