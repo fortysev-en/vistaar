@@ -49,6 +49,7 @@ enum class NavTab(val label: String, val iconRes: Int, val route: String) {
     Home("Home", R.drawable.ic_home, "home"),
     LiveTv("Live TV", R.drawable.ic_livetv, "live"),
     JioTv("Jio TV", R.drawable.ic_crown, "jio"),
+    MyPlaylist("My Playlist", R.drawable.ic_menu, "myplaylist"),
     Guide("Guide", R.drawable.ic_guide, "guide"),
     Favorites("Favorites", R.drawable.ic_star, "favorites"),
 }

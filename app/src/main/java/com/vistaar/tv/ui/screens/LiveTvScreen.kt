@@ -24,9 +24,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -51,6 +49,7 @@ import com.vistaar.tv.Catalog
 import com.vistaar.tv.Channel
 import com.vistaar.tv.Custom
 import com.vistaar.tv.Epg
+import com.vistaar.tv.Free
 import com.vistaar.tv.GENRES
 import com.vistaar.tv.PhoneLogo
 import com.vistaar.tv.PhonePlayerActivity
@@ -59,16 +58,18 @@ import com.vistaar.tv.ui.components.VBottomNav
 import com.vistaar.tv.ui.components.navigateTab
 import com.vistaar.tv.ui.theme.N
 
-/** Live TV is the viewer's own remote (M3U) playlist only -- Jio's channels live under their own Jio TV tab,
- * not mixed in here. */
-private fun sourcePool(source: Int): List<Channel> = if (source == 1) Catalog.playableChannels() else Custom.shown
+/** source 0 = Live TV: the admin-curated community list, pulled server-side from Supabase ([Free]).
+ * source 1 = Jio TV: the viewer's own Jio subscription. source 2 = My Playlist: the viewer's own remote
+ * (M3U) link ([Custom]), entered from this same screen's "Add playlist" affordance. */
+private fun sourcePool(source: Int): List<Channel> = when (source) { 1 -> Catalog.playableChannels(); 2 -> Custom.shown; else -> Free.shown }
 
 /** AndLiveTV: search, genre chips, a flat (virtualized) channel list -- program-first rows, matching the new
- * design (the old View screen led with the channel name; this leads with what's playing). Jio TV is the same
- * screen with source=1, exactly like the View-based PhoneLiveTvActivity it replaces. */
+ * design (the old View screen led with the channel name; this leads with what's playing). Jio TV and My
+ * Playlist are the same screen with a different source, exactly like the View-based PhoneLiveTvActivity it replaces. */
 @Composable
 fun LiveTvScreen(nav: NavHostController, source: Int) {
     var all by remember(source) { mutableStateOf(sourcePool(source)) }
+    var showPlaylistDialog by remember { mutableStateOf(false) }
     var cat by remember(source) { mutableStateOf(0) }
     var q by remember { mutableStateOf("") }
     var scanning by remember { mutableStateOf(Catalog.scanning) }
@@ -91,18 +92,33 @@ fun LiveTvScreen(nav: NavHostController, source: Int) {
         )
     }
 
+    if (showPlaylistDialog) {
+        // Custom.switchTo()/clear() don't go through Catalog.onChange, so this screen's own `all` would
+        // otherwise go stale (still showing the pre-edit playlist, or the old "no playlist" empty state).
+        PlaylistDialog(onDismiss = { showPlaylistDialog = false; all = sourcePool(source) })
+    }
+
     Scaffold(
         containerColor = N.bg,
-        bottomBar = { VBottomNav(if (source == 1) NavTab.JioTv else NavTab.LiveTv) { nav.navigateTab(it.route) } },
+        bottomBar = {
+            VBottomNav(when (source) { 1 -> NavTab.JioTv; 2 -> NavTab.MyPlaylist; else -> NavTab.LiveTv }) { nav.navigateTab(it.route) }
+        },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             Column(Modifier.statusBarsPadding().padding(horizontal = 20.dp, vertical = 12.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(if (source == 1) "Jio TV" else "Live TV", fontSize = 28.sp, fontWeight = FontWeight.SemiBold, color = N.textPrimary)
-                    Text(
-                        (if (scanning) "Checking\u2026 " else "") + "${all.size} channels",
-                        fontSize = 13.sp, color = N.textSecondary, modifier = Modifier.align(Alignment.CenterVertically),
-                    )
+                    Text(when (source) { 1 -> "Jio TV"; 2 -> Custom.name; else -> "Live TV" }, fontSize = 28.sp, fontWeight = FontWeight.SemiBold, color = N.textPrimary)
+                    if (source == 2) {
+                        Box(
+                            Modifier.clip(RoundedCornerShape(16.dp)).background(N.surface2).clickable { showPlaylistDialog = true }
+                                .padding(horizontal = 14.dp, vertical = 8.dp),
+                        ) { Text(if (Custom.channels.isEmpty()) "Add playlist" else "Edit", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = N.textPrimary) }
+                    } else {
+                        Text(
+                            (if (scanning) "Checking\u2026 " else "") + "${all.size} channels",
+                            fontSize = 13.sp, color = N.textSecondary, modifier = Modifier.align(Alignment.CenterVertically),
+                        )
+                    }
                 }
                 Row(
                     Modifier.padding(top = 14.dp).fillMaxWidth().height(48.dp)
@@ -143,12 +159,30 @@ fun LiveTvScreen(nav: NavHostController, source: Int) {
             }
             if (list.isEmpty()) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text(
-                        if (scanning) "Checking which channels your plan includes\u2026 (${Catalog.scanned}/${Catalog.all.size})"
-                        else if (q.isNotEmpty()) "No channels match \u201c$q\u201d" else "No channels found for your plan and languages.",
-                        fontSize = 15.sp, color = N.textSecondary, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                        modifier = Modifier.padding(horizontal = 32.dp),
-                    )
+                    if (source == 2 && q.isEmpty()) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(
+                                if (Custom.channels.isEmpty()) "No playlist added yet" else "Your playlist has no playable channels",
+                                fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = N.textPrimary,
+                            )
+                            Text(
+                                if (Custom.channels.isEmpty()) "Paste your own M3U link to see it here." else Custom.error ?: "",
+                                fontSize = 14.sp, color = N.textSecondary, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                modifier = Modifier.padding(top = 6.dp, start = 32.dp, end = 32.dp),
+                            )
+                            Box(
+                                Modifier.padding(top = 20.dp).clip(RoundedCornerShape(22.dp)).background(N.primaryButtonFill)
+                                    .clickable { showPlaylistDialog = true }.padding(horizontal = 24.dp, vertical = 12.dp),
+                            ) { Text("Add playlist", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = N.primaryButtonText) }
+                        }
+                    } else {
+                        Text(
+                            if (scanning) "Checking which channels your plan includes\u2026 (${Catalog.scanned}/${Catalog.all.size})"
+                            else if (q.isNotEmpty()) "No channels match \u201c$q\u201d" else "No channels found for your plan and languages.",
+                            fontSize = 15.sp, color = N.textSecondary, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            modifier = Modifier.padding(horizontal = 32.dp),
+                        )
+                    }
                 }
             } else {
                 LazyColumn(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
@@ -166,7 +200,7 @@ private fun ChannelRow(c: Channel, onClick: () -> Unit) {
     var off by remember(c.id) { mutableStateOf(false) }
     var progress by remember(c.id) { mutableStateOf(0f) }
     var until by remember(c.id) { mutableStateOf("") }
-    var fav by remember(c.id) { mutableStateOf(Catalog.isFav(c.id)) }
+    val fav = remember(c.id) { Catalog.isFav(c.id) }
 
     DisposableEffect(c.id) {
         Epg.load(c.id) { epg ->
@@ -191,7 +225,10 @@ private fun ChannelRow(c: Channel, onClick: () -> Unit) {
     ) {
         AndroidView(factory = { ctx -> PhoneLogo(ctx, 52, 14).apply { bind(c) } })
         Column(Modifier.padding(start = 14.dp).weight(1f)) {
-            Text(programTitle, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = N.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (fav) Icon(Icons.Filled.Star, "Favorite", tint = N.accent, modifier = Modifier.size(14.dp).padding(end = 4.dp))
+                Text(programTitle, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = N.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
             val num = Catalog.numberOf(c.id)
             Text(
                 (if (num > 0) "$num \u00b7 " else "") + Catalog.label(c) + (if (until.isNotEmpty()) " \u00b7 $until" else ""),
@@ -210,11 +247,53 @@ private fun ChannelRow(c: Channel, onClick: () -> Unit) {
         } else if (off) {
             Text("Off air", fontSize = 12.sp, color = N.textTertiary, modifier = Modifier.padding(start = 10.dp))
         }
-        IconButton(onClick = { fav = Catalog.toggleFav(c.id) }, modifier = Modifier.size(36.dp)) {
-            Icon(
-                if (fav) Icons.Filled.Star else Icons.Outlined.StarOutline, if (fav) "Remove from favorites" else "Add to favorites",
-                tint = if (fav) N.accent else N.textTertiary, modifier = Modifier.size(20.dp),
-            )
-        }
     }
+}
+
+/** Phone-native playlist editor (name + URL fields, soft keyboard) -- a Compose stand-in for the TV app's
+ * [com.vistaar.tv.PlaylistActivity], which types with a remote-control D-pad keyboard and isn't reusable here. */
+@Composable
+private fun PlaylistDialog(onDismiss: () -> Unit) {
+    var name by remember { mutableStateOf(com.vistaar.tv.Store.customPlaylistName) }
+    var url by remember { mutableStateOf(com.vistaar.tv.Store.customPlaylistUrl) }
+    var busy by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf<String?>(null) }
+
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Custom Playlist M3U") },
+        text = {
+            Column {
+                Text("A name and your own M3U link. The name becomes its tab.", fontSize = 13.sp, color = N.textSecondary)
+                androidx.compose.material3.OutlinedTextField(
+                    value = name, onValueChange = { name = it }, label = { Text("Name") }, singleLine = true,
+                    modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                )
+                androidx.compose.material3.OutlinedTextField(
+                    value = url, onValueChange = { url = it }, label = { Text("M3U link") }, singleLine = true,
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                )
+                status?.let { Text(it, fontSize = 13.sp, color = N.textSecondary, modifier = Modifier.padding(top = 8.dp)) }
+            }
+        },
+        confirmButton = {
+            androidx.compose.material3.TextButton(enabled = !busy, onClick = {
+                val link = url.trim()
+                if (!link.startsWith("http://") && !link.startsWith("https://")) { status = "The link must start with http:// or https://"; return@TextButton }
+                busy = true; status = "Loading playlist\u2026"
+                Custom.switchTo(link, name.trim().ifEmpty { "My Playlist" }) { err ->
+                    busy = false
+                    if (err == null) onDismiss() else status = "$err. The previous playlist is still in use."
+                }
+            }) { Text(if (busy) "Loading\u2026" else "Use this playlist") }
+        },
+        dismissButton = {
+            Row {
+                if (Custom.channels.isNotEmpty()) {
+                    androidx.compose.material3.TextButton(onClick = { Custom.clear(); onDismiss() }) { Text("Remove") }
+                }
+                androidx.compose.material3.TextButton(onClick = onDismiss) { Text("Cancel") }
+            }
+        },
+    )
 }

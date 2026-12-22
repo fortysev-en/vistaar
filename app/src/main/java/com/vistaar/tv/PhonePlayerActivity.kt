@@ -80,8 +80,6 @@ class PhonePlayerActivity : Activity() {
     private lateinit var scroll: ScrollView
     private lateinit var topRow: View
     private lateinit var bottomRow: View
-    private lateinit var prev: View
-    private lateinit var next: View
     private lateinit var lockBtn: View
     private lateinit var centerRow: View
     private lateinit var chNumBig: TextView
@@ -139,26 +137,21 @@ class PhonePlayerActivity : Activity() {
         val back = tapCircle(48, picon(R.drawable.ic_left, 22)).apply {
             setOnClickListener { if (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT else finishPhone() }
         }
-        val cast = tapCircle(48, picon(R.drawable.ic_cast, 20)).apply { setOnClickListener { android.widget.Toast.makeText(this@PhonePlayerActivity, "No TV found nearby", android.widget.Toast.LENGTH_SHORT).show() } }
-        prev = tapCircle(48, picon(R.drawable.ic_left, 20)).apply { background = rr(0x59000000.toInt(), dp(24)); setOnClickListener { tune(index - 1) } }
-        next = tapCircle(48, picon(R.drawable.ic_right, 20)).apply { background = rr(0x59000000.toInt(), dp(24)); setOnClickListener { tune(index + 1) } }
         liveBadge = ptxt("LIVE", 10, N.TEXT, 700).apply { setPadding(dp(6), dp(1), dp(6), dp(1)); background = rr(N.LIVE, dp(5)) }
         bar = Bar(this, dp(2))
 
         val fullBtn = tapCircle(44, picon(R.drawable.ic_fullscreen, 18)).apply { setOnClickListener { requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE } }
         lockBtn = tapCircle(44, picon(R.drawable.ic_lock, 18)).apply { visibility = View.GONE; setOnClickListener { locked = !locked; applyLock() } }
         chNumBig = ptxt("", 28, N.TEXT, 600, mono = true).apply { gravity = Gravity.CENTER_HORIZONTAL }
-        // The mockup's landscape prev/next are the same big edge chevrons as portrait's, just with this number
-        // readout centred between them -- reusing prev/next rather than a second pair of buttons doing the same thing.
         centerRow = LinearLayout(this).apply {
             visibility = View.GONE; orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
-            addView(chNumBig); addView(ptxt("Tap the arrows to switch", 11, N.TEXT2), LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(2) })
+            addView(chNumBig)
         }
 
         // lockBtn used to be a separate sibling pinned to this same top-right corner on its own -- harmless in
-        // portrait, where it's GONE, but in landscape (where it's shown) it landed exactly on top of cast, both
-        // anchored to the same edge. Making it topRow's own last child keeps it in that row's flow instead.
-        topRow = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; addView(back); addView(View(this@PhonePlayerActivity), LinearLayout.LayoutParams(0, 0, 1f)); addView(cast); addView(lockBtn) }
+        // portrait, where it's GONE, but in landscape (where it's shown) it landed exactly on top of the row's
+        // other end, both anchored to the same edge. Making it topRow's own last child keeps it in that row's flow instead.
+        topRow = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; addView(back); addView(View(this@PhonePlayerActivity), LinearLayout.LayoutParams(0, 0, 1f)); addView(lockBtn) }
         bottomRow = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
             addView(liveBadge); addView(bar, LinearLayout.LayoutParams(0, dp(3), 1f).apply { marginStart = dp(10); marginEnd = dp(10) }); addView(fullBtn)
@@ -172,8 +165,6 @@ class PhonePlayerActivity : Activity() {
             addView(art, FrameLayout.LayoutParams(-1, -1))
             addView(View(this@PhonePlayerActivity).apply { background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0x8C000000.toInt(), 0, 0, 0x99000000.toInt())) }, FrameLayout.LayoutParams(-1, -1))
             addView(topRow, FrameLayout.LayoutParams(-1, -2, Gravity.TOP).apply { topMargin = dp(40) })
-            addView(prev, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_VERTICAL or Gravity.START).apply { marginStart = dp(4) })
-            addView(next, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_VERTICAL or Gravity.END).apply { marginEnd = dp(4) })
             addView(centerRow, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
             addView(gestureIndicator, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
             addView(bottomRow, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM).apply { setMargins(dp(16), 0, dp(16), dp(10)) })
@@ -284,13 +275,13 @@ class PhonePlayerActivity : Activity() {
      * zap the channel or back out mid-match. */
     private fun applyLock() {
         val hidden = if (locked) View.INVISIBLE else View.VISIBLE
-        topRow.visibility = hidden; bottomRow.visibility = hidden; prev.visibility = hidden; next.visibility = hidden
+        topRow.visibility = hidden; bottomRow.visibility = hidden
         lockBtn.background = rr(if (locked) 0x6EFFFFFF else 0, dp(22))
     }
 
     /** MX Player-style transport gestures: a vertical drag starting on the left half of the video adjusts the
      * media volume, the right half adjusts screen brightness -- direction only locks in once the drag clears a
-     * small threshold, so an ordinary tap on prev/next/back etc. (which claim touch before it reaches [video]) is
+     * small threshold, so an ordinary tap on back/lock/etc. (which claim touch before it reaches [video]) is
      * never affected. */
     private fun onVideoTouch(v: View, e: MotionEvent): Boolean {
         if (locked) return false

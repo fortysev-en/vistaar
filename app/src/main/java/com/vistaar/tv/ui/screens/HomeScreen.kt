@@ -3,10 +3,12 @@ package com.vistaar.tv.ui.screens
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -17,6 +19,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -29,6 +34,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -64,11 +70,13 @@ import com.vistaar.tv.Streams
 import com.vistaar.tv.langName
 import com.vistaar.tv.ui.components.NavTab
 import com.vistaar.tv.ui.components.VBottomNav
+import com.vistaar.tv.ui.components.navigateTab
 import com.vistaar.tv.ui.theme.N
 
 /** AndHome: hero carousel, continue watching, favorites, mini-player, bottom nav. Hero art and channel logos
  * reuse the app's existing ArtView/PhoneLogo (same procedural gradients and real logos the rest of the app
  * already has) rather than redrawing them in Compose. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun HomeScreen(nav: NavHostController) {
     val ctx = LocalContext.current
@@ -94,7 +102,7 @@ fun HomeScreen(nav: NavHostController) {
     Scaffold(
         containerColor = N.bg,
         topBar = { HomeHeader(onSearch = { nav.navigate("live") }, onSettings = { ctx.startActivity(android.content.Intent(ctx, PhoneSettingsActivity::class.java)) }) },
-        bottomBar = { VBottomNav(NavTab.Home) { nav.navigate(it.route) } },
+        bottomBar = { VBottomNav(NavTab.Home) { nav.navigateTab(it.route) } },
     ) { padding ->
         if (pool.isEmpty() && scanning) {
             Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
@@ -103,8 +111,15 @@ fun HomeScreen(nav: NavHostController) {
             return@Scaffold
         }
         Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-            Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                pool.take(4).forEachIndexed { i, c -> HeroCard(c, pool, autoplayMuted = i == 0) { ch, p -> play(ch, p) } }
+            val heroListState = rememberLazyListState()
+            val heroSnappedIndex by remember { derivedStateOf { heroListState.firstVisibleItemIndex } }
+            LazyRow(
+                state = heroListState, flingBehavior = rememberSnapFlingBehavior(heroListState),
+                contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                itemsIndexed(pool.take(4), key = { _, c -> c.id }) { i, c ->
+                    HeroCard(c, pool, autoplayMuted = i == heroSnappedIndex) { ch, p -> play(ch, p) }
+                }
             }
             Section(title = "Continue watching", action = "See all", onAction = { nav.navigate("live") }) {
                 Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {

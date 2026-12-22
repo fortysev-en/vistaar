@@ -54,6 +54,7 @@ fun VistaarNavHost(nav: NavHostController, start: String = "home") {
         composable("home") { HomeScreen(nav) }
         composable("live") { LiveTvScreen(nav, source = 0) }
         composable("jio") { LiveTvScreen(nav, source = 1) }
+        composable("myplaylist") { LiveTvScreen(nav, source = 2) }
         composable("guide") { GuideScreen(nav) }
         composable("favorites") { FavoritesScreen(nav) }
     }
