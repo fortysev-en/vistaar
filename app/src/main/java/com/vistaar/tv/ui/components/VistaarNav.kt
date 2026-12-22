@@ -3,6 +3,7 @@ package com.vistaar.tv.ui.components
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -15,16 +16,30 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavHostController
 import com.vistaar.tv.R
 import com.vistaar.tv.ui.theme.N
+
+/** Tab switch via a bottom-nav tap: single-top, restores each tab's saved scroll/state instead of rebuilding it
+ * from scratch, and never grows the back stack -- the whole reason bottom-nav tabs felt like they lagged. */
+fun NavHostController.navigateTab(route: String) {
+    navigate(route) {
+        popUpTo(graph.findStartDestination().id) { saveState = true }
+        launchSingleTop = true
+        restoreState = true
+    }
+}
 
 /** VBottomNav (ANDROID_GUIDE.md section 2/5): 80dp bar, 56x30 pill indicator at accent@18% on the selected tab,
  * label 12/600 selected vs 12/500 unselected, icon 22dp, inactive color textTertiary. 5 tabs, not the design's 4:
@@ -48,7 +63,8 @@ fun VBottomNav(current: NavTab, onSelect: (NavTab) -> Unit) {
             val selected = tab == current
             val tint = if (selected) N.accentGradientStart else N.textTertiary
             Column(
-                Modifier.width(0.dp).weight(1f).clickable { onSelect(tab) },
+                Modifier.width(0.dp).weight(1f)
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onSelect(tab) },
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Row(

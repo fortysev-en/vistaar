@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -46,6 +47,7 @@ import com.vistaar.tv.PhoneLogo
 import com.vistaar.tv.PhonePlayerActivity
 import com.vistaar.tv.ui.components.NavTab
 import com.vistaar.tv.ui.components.VBottomNav
+import com.vistaar.tv.ui.components.navigateTab
 import com.vistaar.tv.ui.theme.N
 
 /** AndFavorites: a 2-column grid, program-first card text matching Live TV/Guide, with an Edit mode that shows
@@ -68,11 +70,11 @@ fun FavoritesScreen(nav: NavHostController) {
 
     Scaffold(
         containerColor = N.bg,
-        bottomBar = { VBottomNav(NavTab.Favorites) { nav.navigate(it.route) } },
+        bottomBar = { VBottomNav(NavTab.Favorites) { nav.navigateTab(it.route) } },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             Row(
-                Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 12.dp),
+                Modifier.fillMaxWidth().statusBarsPadding().padding(start = 20.dp, end = 12.dp, top = 12.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Row(verticalAlignment = Alignment.Bottom) {
@@ -116,7 +118,7 @@ fun FavoritesScreen(nav: NavHostController) {
                     horizontalArrangement = Arrangement.spacedBy(14.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
-                    items(favs, key = { it.id }) { c -> FavCard(c, editing, onPlay = { play(c) }, onRemove = { Catalog.toggleFav(c.id) }) }
+                    items(favs, key = { it.id }) { c -> FavCard(c, editing, onPlay = { play(c) }, onRemove = { Catalog.toggleFav(c.id); favs = Catalog.favourites() }) }
                 }
             }
         }

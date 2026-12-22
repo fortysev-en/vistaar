@@ -4,6 +4,9 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
@@ -40,7 +43,14 @@ class PhoneAppActivity : ComponentActivity() {
 
 @Composable
 fun VistaarNavHost(nav: NavHostController, start: String = "home") {
-    NavHost(navController = nav, startDestination = start, modifier = Modifier.fillMaxSize().background(N.bg)) {
+    // Bottom-nav tabs are siblings, not a forward/back push -- a quick crossfade reads as instant, where the
+    // default 300ms slide (meant for drilling into a screen) is what felt like a lag switching tabs.
+    val fast = tween<Float>(120)
+    NavHost(
+        navController = nav, startDestination = start, modifier = Modifier.fillMaxSize().background(N.bg),
+        enterTransition = { fadeIn(fast) }, exitTransition = { fadeOut(fast) },
+        popEnterTransition = { fadeIn(fast) }, popExitTransition = { fadeOut(fast) },
+    ) {
         composable("home") { HomeScreen(nav) }
         composable("live") { LiveTvScreen(nav, source = 0) }
         composable("jio") { LiveTvScreen(nav, source = 1) }

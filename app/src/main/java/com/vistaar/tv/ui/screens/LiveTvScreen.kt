@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -21,8 +22,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -52,11 +56,12 @@ import com.vistaar.tv.PhoneLogo
 import com.vistaar.tv.PhonePlayerActivity
 import com.vistaar.tv.ui.components.NavTab
 import com.vistaar.tv.ui.components.VBottomNav
+import com.vistaar.tv.ui.components.navigateTab
 import com.vistaar.tv.ui.theme.N
 
-private fun sourcePool(source: Int): List<Channel> =
-    if (source == 1) Catalog.playableChannels()
-    else (Catalog.playableChannels() + Catalog.freeChannels() + Custom.shown).distinctBy { it.id }
+/** Live TV is the viewer's own remote (M3U) playlist only -- Jio's channels live under their own Jio TV tab,
+ * not mixed in here. */
+private fun sourcePool(source: Int): List<Channel> = if (source == 1) Catalog.playableChannels() else Custom.shown
 
 /** AndLiveTV: search, genre chips, a flat (virtualized) channel list -- program-first rows, matching the new
  * design (the old View screen led with the channel name; this leads with what's playing). Jio TV is the same
@@ -88,10 +93,10 @@ fun LiveTvScreen(nav: NavHostController, source: Int) {
 
     Scaffold(
         containerColor = N.bg,
-        bottomBar = { VBottomNav(if (source == 1) NavTab.JioTv else NavTab.LiveTv) { nav.navigate(it.route) } },
+        bottomBar = { VBottomNav(if (source == 1) NavTab.JioTv else NavTab.LiveTv) { nav.navigateTab(it.route) } },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
-            Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
+            Column(Modifier.statusBarsPadding().padding(horizontal = 20.dp, vertical = 12.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text(if (source == 1) "Jio TV" else "Live TV", fontSize = 28.sp, fontWeight = FontWeight.SemiBold, color = N.textPrimary)
                     Text(
@@ -161,6 +166,7 @@ private fun ChannelRow(c: Channel, onClick: () -> Unit) {
     var off by remember(c.id) { mutableStateOf(false) }
     var progress by remember(c.id) { mutableStateOf(0f) }
     var until by remember(c.id) { mutableStateOf("") }
+    var fav by remember(c.id) { mutableStateOf(Catalog.isFav(c.id)) }
 
     DisposableEffect(c.id) {
         Epg.load(c.id) { epg ->
@@ -203,6 +209,12 @@ private fun ChannelRow(c: Channel, onClick: () -> Unit) {
             )
         } else if (off) {
             Text("Off air", fontSize = 12.sp, color = N.textTertiary, modifier = Modifier.padding(start = 10.dp))
+        }
+        IconButton(onClick = { fav = Catalog.toggleFav(c.id) }, modifier = Modifier.size(36.dp)) {
+            Icon(
+                if (fav) Icons.Filled.Star else Icons.Outlined.StarOutline, if (fav) "Remove from favorites" else "Add to favorites",
+                tint = if (fav) N.accent else N.textTertiary, modifier = Modifier.size(20.dp),
+            )
         }
     }
 }

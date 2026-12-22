@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -48,12 +49,14 @@ import com.vistaar.tv.PhonePlayerActivity
 import com.vistaar.tv.Program
 import com.vistaar.tv.ui.components.NavTab
 import com.vistaar.tv.ui.components.VBottomNav
+import com.vistaar.tv.ui.components.navigateTab
 import com.vistaar.tv.ui.theme.N
 
 private const val LEFT_COL_DP = 70
 private const val ROW_DP = 64
-private const val PX_PER_MIN_DP = 2
+private const val PX_PER_MIN_DP = 3
 private const val TOTAL_MINUTES = 24 * 60
+private const val TICK_STEP_MIN = 30
 
 private fun dayStartMillis(): Long = java.util.Calendar.getInstance().apply {
     set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0); set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
@@ -98,10 +101,10 @@ fun GuideScreen(nav: NavHostController) {
 
     Scaffold(
         containerColor = N.bg,
-        bottomBar = { VBottomNav(NavTab.Guide) { nav.navigate(it.route) } },
+        bottomBar = { VBottomNav(NavTab.Guide) { nav.navigateTab(it.route) } },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+            Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 20.dp, vertical = 12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("Guide", fontSize = 28.sp, fontWeight = FontWeight.SemiBold, color = N.textPrimary)
             }
             // Ruler row: a leading spacer matches the frozen logo column so hour labels land over the right columns.
@@ -109,12 +112,13 @@ fun GuideScreen(nav: NavHostController) {
                 Spacer(Modifier.width(LEFT_COL_DP.dp).height(28.dp))
                 Box(Modifier.horizontalScroll(hState).weight(1f)) {
                     Box(Modifier.width(gridWidthDp.dp).height(28.dp)) {
-                        for (m in 0..TOTAL_MINUTES step 60) {
+                        for (m in 0..TOTAL_MINUTES step TICK_STEP_MIN) {
+                            val onHour = m % 60 == 0
                             val t = dayStartMillis() + m * 60000L
-                            val label = java.text.SimpleDateFormat("h a", java.util.Locale.US).format(java.util.Date(t))
+                            val label = java.text.SimpleDateFormat(if (onHour) "h a" else ":30", java.util.Locale.US).format(java.util.Date(t))
                             Text(
-                                label, fontSize = 11.sp, color = N.textTertiary,
-                                modifier = Modifier.padding(start = (xOfDp(t) + 4).dp, top = 6.dp),
+                                label, fontSize = if (onHour) 11.sp else 9.sp, color = if (onHour) N.textTertiary else N.textTertiary.copy(alpha = 0.6f),
+                                modifier = Modifier.padding(start = (xOfDp(t) + 4).dp, top = if (onHour) 6.dp else 9.dp),
                             )
                         }
                         val nowX = xOfDp(System.currentTimeMillis())
@@ -162,7 +166,10 @@ private fun GuideRow(c: Channel, gridWidthDp: Int, onPick: (Program) -> Unit) {
         val now = System.currentTimeMillis()
         programs.forEach { p ->
             val x0 = xOfDp(p.start); val x1 = xOfDp(p.end)
-            val w = (x1 - x0).coerceAtLeast(90)
+            // A real duration's own width, less a small gap so adjacent programmes never touch or overlap --
+            // forcing every block up to a shared minimum (the previous behaviour) is what made short back-to-back
+            // programmes bleed into each other.
+            val w = (x1 - x0 - 4).coerceAtLeast(20)
             val on = now in p.start..p.end; val past = p.end <= now
             Box(
                 Modifier

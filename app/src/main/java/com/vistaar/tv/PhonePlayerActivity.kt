@@ -5,11 +5,13 @@ import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.graphics.drawable.GradientDrawable
+import android.media.AudioManager
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.WindowInsets
 import android.view.WindowInsetsController
@@ -18,6 +20,8 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import kotlin.math.abs
+import kotlin.math.roundToInt
 import androidx.media3.common.C
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -70,6 +74,7 @@ class PhonePlayerActivity : Activity() {
     private lateinit var errorCard: FrameLayout
     private lateinit var errMsg: TextView
     private lateinit var audioSheet: FrameLayout
+    private lateinit var audioSheetTitle: TextView
     private lateinit var audioList: LinearLayout
     private lateinit var video: FrameLayout
     private lateinit var scroll: ScrollView
@@ -81,6 +86,12 @@ class PhonePlayerActivity : Activity() {
     private lateinit var centerRow: View
     private lateinit var chNumBig: TextView
     private var locked = false
+    private var manualQuality = false
+    private lateinit var gestureIndicator: TextView
+    private val audioManager by lazy { getSystemService(AUDIO_SERVICE) as AudioManager }
+    private var gestureMode = 0 // 0=undecided, 1=volume (left side), 2=brightness (right side)
+    private var gestureStartX = 0f; private var gestureStartY = 0f
+    private var gestureVolStart = 0; private var gestureBriStart = 0f
 
     private fun newPlayer(): ExoPlayer = ExoPlayer.Builder(this, DefaultRenderersFactory(this).setEnableDecoderFallback(true))
         .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(15_000, 50_000, 1_000, 2_000).build()).build().apply {
@@ -152,6 +163,9 @@ class PhonePlayerActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
             addView(liveBadge); addView(bar, LinearLayout.LayoutParams(0, dp(3), 1f).apply { marginStart = dp(10); marginEnd = dp(10) }); addView(fullBtn)
         }
+        gestureIndicator = ptxt("", 15, N.TEXT, 600).apply {
+            visibility = View.GONE; background = rr(0x99000000.toInt(), dp(12)); setPadding(dp(16), dp(10), dp(16), dp(10))
+        }
         video = FrameLayout(this).apply {
             setBackgroundColor(N.BG)
             addView(pv, FrameLayout.LayoutParams(-1, -1))
@@ -161,8 +175,10 @@ class PhonePlayerActivity : Activity() {
             addView(prev, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_VERTICAL or Gravity.START).apply { marginStart = dp(4) })
             addView(next, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_VERTICAL or Gravity.END).apply { marginEnd = dp(4) })
             addView(centerRow, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
+            addView(gestureIndicator, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
             addView(bottomRow, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM).apply { setMargins(dp(16), 0, dp(16), dp(10)) })
             layoutParams = LinearLayout.LayoutParams(-1, dp(260))
+            setOnTouchListener { v, e -> onVideoTouch(v, e) }
         }
 
         logo = PhoneLogo(this, 44, 12); name = ptxt("", 15, N.TEXT, 600); num = ptxt("", 12, N.MUTED, mono = true)
@@ -198,7 +214,8 @@ class PhonePlayerActivity : Activity() {
             }
             addView(LinearLayout(this@PhonePlayerActivity).apply {
                 addView(pillBtn("Audio", R.drawable.ic_audio) { openAudio() }.apply { (layoutParams as LinearLayout.LayoutParams).marginEnd = dp(10) })
-                addView(pillBtn("Schedule", R.drawable.ic_guide) { goPhone(Intent(this@PhonePlayerActivity, PhoneAppActivity::class.java).putExtra("start", "guide")) })
+                addView(pillBtn("Quality", R.drawable.ic_quality) { openQuality() }.apply { (layoutParams as LinearLayout.LayoutParams).marginEnd = dp(10) })
+                addView(pillBtn("Guide", R.drawable.ic_guide) { goPhone(Intent(this@PhonePlayerActivity, PhoneAppActivity::class.java).putExtra("start", "guide")) })
             }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(14); bottomMargin = dp(16) })
             addView(upNextRow, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(20) })
             addView(ptxt("More live channels", 16, N.TEXT, 600), LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = dp(6) })
@@ -219,11 +236,12 @@ class PhonePlayerActivity : Activity() {
         }
 
         audioList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        audioSheetTitle = ptxt("Audio", 18, N.TEXT, 600)
         audioSheet = FrameLayout(this).apply {
             visibility = View.GONE; setBackgroundColor(0x80000000.toInt()); isClickable = true; setOnClickListener { closeAudio() }
             addView(LinearLayout(this@PhonePlayerActivity).apply {
                 orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(16), dp(20), dp(28)); background = rr(0xFF15181E.toInt(), dp(24))
-                addView(ptxt("Audio", 18, N.TEXT, 600), LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = dp(12) })
+                addView(audioSheetTitle, LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = dp(12) })
                 addView(audioList)
             }, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
         }
@@ -270,6 +288,53 @@ class PhonePlayerActivity : Activity() {
         lockBtn.background = rr(if (locked) 0x6EFFFFFF else 0, dp(22))
     }
 
+    /** MX Player-style transport gestures: a vertical drag starting on the left half of the video adjusts the
+     * media volume, the right half adjusts screen brightness -- direction only locks in once the drag clears a
+     * small threshold, so an ordinary tap on prev/next/back etc. (which claim touch before it reaches [video]) is
+     * never affected. */
+    private fun onVideoTouch(v: View, e: MotionEvent): Boolean {
+        if (locked) return false
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                gestureStartX = e.x; gestureStartY = e.y; gestureMode = 0
+                gestureVolStart = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
+                gestureBriStart = currentBrightness()
+            }
+            MotionEvent.ACTION_MOVE -> {
+                val dx = e.x - gestureStartX; val dy = gestureStartY - e.y
+                if (gestureMode == 0 && abs(dy) > dp(24) && abs(dy) > abs(dx)) gestureMode = if (gestureStartX < v.width / 2f) 1 else 2
+                if (gestureMode != 0) {
+                    val frac = (dy / (v.height * 0.66f)).coerceIn(-1f, 1f)
+                    if (gestureMode == 1) {
+                        val max = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+                        val nv = (gestureVolStart + frac * max).roundToInt().coerceIn(0, max)
+                        audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, nv, 0)
+                        showGesture("Volume", (nv * 100f / max).roundToInt())
+                    } else {
+                        val nb = (gestureBriStart + frac).coerceIn(0.02f, 1f)
+                        setBrightness(nb)
+                        showGesture("Brightness", (nb * 100).roundToInt())
+                    }
+                }
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> { gestureIndicator.visibility = View.GONE; gestureMode = 0 }
+        }
+        return true
+    }
+
+    private fun showGesture(label: String, pct: Int) { gestureIndicator.text = "$label  $pct%"; gestureIndicator.visibility = View.VISIBLE }
+
+    private fun currentBrightness(): Float {
+        val cur = window.attributes.screenBrightness
+        if (cur in 0f..1f) return cur
+        // Some OEMs (this device included) use an extended brightness range well past the documented 0-255,
+        // which would otherwise read back as "already at max" on the very first gesture -- only trust the
+        // system value when it actually looks like it's on that 0-255 scale.
+        val sys = try { android.provider.Settings.System.getInt(contentResolver, android.provider.Settings.System.SCREEN_BRIGHTNESS) } catch (e: Exception) { -1 }
+        return if (sys in 0..255) sys / 255f else 0.5f
+    }
+    private fun setBrightness(v: Float) { window.attributes = window.attributes.apply { screenBrightness = v } }
+
     private fun toggleFav() {
         val ch = channels[index]; Catalog.toggleFav(ch.id); paintFav(ch)
     }
@@ -290,11 +355,16 @@ class PhonePlayerActivity : Activity() {
 
     private fun otherRow(c: Channel, i: Int): View {
         val a = ArtView(this, c.id.toInt())
+        val logo = PhoneLogo(this, 22, 6)
+        logo.bind(c)
         val title = ptxt("", 14, N.TEXT, 600).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
         Epg.load(c.id) { list -> title.text = Epg.now(list)?.title ?: "Off air" }
         return LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL; setPadding(dp(4), dp(8), dp(4), dp(8)); isClickable = true; setOnClickListener { tune(i) }; ripple()
-            addView(FrameLayout(this@PhonePlayerActivity).apply { clipRound(dp(10)); addView(a, FrameLayout.LayoutParams(-1, -1)) }, LinearLayout.LayoutParams(dp(88), dp(50)))
+            addView(FrameLayout(this@PhonePlayerActivity).apply {
+                clipRound(dp(10)); addView(a, FrameLayout.LayoutParams(-1, -1))
+                addView(logo, FrameLayout.LayoutParams(dp(22), dp(22), Gravity.BOTTOM or Gravity.START).apply { setMargins(dp(6), 0, 0, dp(6)) })
+            }, LinearLayout.LayoutParams(dp(88), dp(50)))
             addView(LinearLayout(this@PhonePlayerActivity).apply { orientation = LinearLayout.VERTICAL; addView(title); addView(ptxt(Catalog.label(c), 12, N.MUTED)) }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(12) })
         }
     }
@@ -307,6 +377,7 @@ class PhonePlayerActivity : Activity() {
     /** Same track-selection logic as PlayerActivity's openAudio() (pure ExoPlayer/Media3 API, nothing TV-specific) --
      * only the list itself is a new phone-styled bottom sheet instead of a D-pad side panel. */
     private fun openAudio() {
+        audioSheetTitle.text = "Audio"
         val tracks = player.currentTracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }
             .flatMap { g -> (0 until g.length).filter { g.isTrackSupported(it) }.map { Triple(g.mediaTrackGroup, it, g.getTrackFormat(it)) } }
         val selected = player.currentTracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }.flatMap { g -> (0 until g.length).filter { g.isTrackSelected(it) }.map { g.getTrackFormat(it) } }
@@ -316,22 +387,52 @@ class PhonePlayerActivity : Activity() {
             val name = f.language?.takeIf { it.isNotEmpty() && it != "und" }?.let { java.util.Locale(it).getDisplayLanguage(java.util.Locale.ENGLISH) } ?: f.label ?: "Track ${n + 1}"
             val sub = listOfNotNull(f.channelCount.takeIf { it > 0 }?.let { "$it ch" }, f.codecs).joinToString("  \u00b7  ")
             val on = selected.contains(f)
-            audioList.addView(LinearLayout(this).apply {
-                gravity = Gravity.CENTER_VERTICAL; setPadding(dp(4), dp(14), dp(4), dp(14)); isClickable = true; ripple()
-                setOnClickListener {
-                    (f.language?.takeIf { it.isNotEmpty() && it != "und" } ?: f.label ?: "").takeIf { it.isNotEmpty() }?.let { Store.setAudioPref(channels[index].id, it) }
-                    player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setOverrideForType(TrackSelectionOverride(group, idx)).build()
-                    closeAudio()
-                }
-                addView(LinearLayout(this@PhonePlayerActivity).apply {
-                    orientation = LinearLayout.VERTICAL
-                    addView(ptxt(name, 15, N.TEXT, 500)); if (sub.isNotEmpty()) addView(ptxt(sub, 12, N.MUTED))
-                }, LinearLayout.LayoutParams(0, -2, 1f))
-                if (on) addView(picon(R.drawable.ic_check, 20, N.ACCENT), LinearLayout.LayoutParams(dp(20), dp(20)))
-            }, LinearLayout.LayoutParams(-1, -2))
+            audioList.addView(sheetRow(name, sub, on) {
+                (f.language?.takeIf { it.isNotEmpty() && it != "und" } ?: f.label ?: "").takeIf { it.isNotEmpty() }?.let { Store.setAudioPref(channels[index].id, it) }
+                player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setOverrideForType(TrackSelectionOverride(group, idx)).build()
+                closeAudio()
+            })
         }
         audioSheet.visibility = View.VISIBLE
     }
+
+    /** Same idea as [openAudio] but for C.TRACK_TYPE_VIDEO -- picking a resolution/bitrate rendition instead of
+     * a language track. */
+    private fun openQuality() {
+        audioSheetTitle.text = "Quality"
+        val tracks = player.currentTracks.groups.filter { it.type == C.TRACK_TYPE_VIDEO }
+            .flatMap { g -> (0 until g.length).filter { g.isTrackSupported(it) }.map { Triple(g.mediaTrackGroup, it, g.getTrackFormat(it)) } }
+        val selected = player.currentTracks.groups.filter { it.type == C.TRACK_TYPE_VIDEO }.flatMap { g -> (0 until g.length).filter { g.isTrackSelected(it) }.map { g.getTrackFormat(it) } }
+        if (tracks.size <= 1) { android.widget.Toast.makeText(this, "Only one quality available on this channel", android.widget.Toast.LENGTH_SHORT).show(); return }
+        audioList.removeAllViews()
+        audioList.addView(sheetRow("Auto", "Adjusts to your connection", !manualQuality) {
+            manualQuality = false
+            player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().clearOverridesOfType(C.TRACK_TYPE_VIDEO).build()
+            closeAudio()
+        })
+        tracks.sortedByDescending { it.third.height }.forEach { (group, idx, f) ->
+            val name = if (f.height > 0) "${f.height}p" else "Track"
+            val sub = f.bitrate.takeIf { it > 0 }?.let { "${it / 1000} kbps" } ?: ""
+            val on = manualQuality && selected.contains(f)
+            audioList.addView(sheetRow(name, sub, on) {
+                manualQuality = true
+                player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setOverrideForType(TrackSelectionOverride(group, idx)).build()
+                closeAudio()
+            })
+        }
+        audioSheet.visibility = View.VISIBLE
+    }
+
+    private fun sheetRow(name: String, sub: String, on: Boolean, onClick: () -> Unit): View =
+        LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL; setPadding(dp(4), dp(14), dp(4), dp(14)); isClickable = true; ripple()
+            setOnClickListener { onClick() }
+            addView(LinearLayout(this@PhonePlayerActivity).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(ptxt(name, 15, N.TEXT, 500)); if (sub.isNotEmpty()) addView(ptxt(sub, 12, N.MUTED))
+            }, LinearLayout.LayoutParams(0, -2, 1f))
+            if (on) addView(picon(R.drawable.ic_check, 20, N.ACCENT), LinearLayout.LayoutParams(dp(20), dp(20)))
+        }
 
     private fun tune(i: Int) {
         index = (i + channels.size) % channels.size
