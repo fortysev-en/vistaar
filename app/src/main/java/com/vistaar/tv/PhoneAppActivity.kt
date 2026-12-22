@@ -13,6 +13,7 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import com.vistaar.tv.ui.screens.FavoritesScreen
 import com.vistaar.tv.ui.screens.GuideScreen
 import com.vistaar.tv.ui.screens.HomeScreen
 import com.vistaar.tv.ui.screens.LiveTvScreen
@@ -43,5 +44,6 @@ fun VistaarNavHost(nav: NavHostController) {
         composable("live") { LiveTvScreen(nav, source = 0) }
         composable("jio") { LiveTvScreen(nav, source = 1) }
         composable("guide") { GuideScreen(nav) }
+        composable("favorites") { FavoritesScreen(nav) }
     }
 }
