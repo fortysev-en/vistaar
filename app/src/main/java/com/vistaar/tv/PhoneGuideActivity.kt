@@ -29,43 +29,63 @@ class PhoneGuideActivity : Activity() {
     private lateinit var sheetWatch: View
     private var channels: List<Channel> = emptyList()
 
-    private inner class VH(val v: LinearLayout, val name: TextView, val row: LinearLayout) : RecyclerView.ViewHolder(v)
+    private inner class VH(val v: LinearLayout, val logo: PhoneLogo, val name: TextView, val row: LinearLayout, val scroller: HorizontalScrollView) : RecyclerView.ViewHolder(v)
+
+    // Minutes-to-pixels for the timeline: a block's width is its real duration, like an actual guide grid, not a
+    // uniform chip -- a 30-min show and a 3-hour movie should visibly differ.
+    private val pxPerMin get() = dp(2)
 
     private inner class Adapter : RecyclerView.Adapter<VH>() {
         var items: List<Channel> = emptyList()
         override fun getItemCount() = items.size
         override fun onCreateViewHolder(p: ViewGroup, t: Int): VH {
-            val name = p.context.ptxt("", 15, N.TEXT, 600)
+            val logo = PhoneLogo(p.context, 40, 11)
+            val name = p.context.ptxt("", 15, N.TEXT, 600).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
             val row = LinearLayout(p.context)
+            val scroller = HorizontalScrollView(p.context).apply { isHorizontalScrollBarEnabled = false; addView(row) }
             val v = LinearLayout(p.context).apply {
-                orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(10), dp(0), dp(10))
-                addView(name, LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = dp(8) })
-                addView(HorizontalScrollView(p.context).apply { isHorizontalScrollBarEnabled = false; addView(row) }, LinearLayout.LayoutParams(-1, -2))
+                orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(14), dp(0), dp(14))
+                addView(LinearLayout(p.context).apply {
+                    gravity = Gravity.CENTER_VERTICAL
+                    addView(logo); addView(name, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(10) })
+                }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
+                addView(scroller, LinearLayout.LayoutParams(-1, -2))
                 layoutParams = RecyclerView.LayoutParams(-1, -2)
             }
-            return VH(v, name, row)
+            return VH(v, logo, name, row, scroller)
         }
         override fun onBindViewHolder(h: VH, i: Int) {
             val ch = items[i]
-            h.name.text = Catalog.label(ch)
+            h.logo.bind(ch); h.name.text = Catalog.label(ch)
             h.row.removeAllViews()
+            // A recycled row keeps whatever scroll position its previous channel left it at -- reset now so a
+            // slow-to-load row shows its own start, not a stale leftover position from the view it used to be.
+            h.scroller.scrollTo(0, 0)
             Epg.load(ch.id) { list ->
                 if (h.bindingAdapterPosition != i) return@load
                 h.row.removeAllViews()
                 if (list.isEmpty()) { h.row.addView(h.v.context.ptxt("No schedule available", 13, N.DIM)); return@load }
                 val now = System.currentTimeMillis()
                 list.forEach { p -> h.row.addView(chip(ch, p, now)) }
+                // Real EPG grids open on what's airing right now, not at the start of the day's list. Scroll to
+                // the live chip's actual laid-out position rather than computing it from duration math -- short
+                // programs get clamped to a minimum chip width, so a few short shows before the live one would
+                // throw off any offset computed purely from their real durations.
+                val live = list.indexOfFirst { now in it.start..it.end }
+                if (live > 0) h.scroller.post { h.row.getChildAt(live)?.let { h.scroller.scrollTo(it.left, 0) } }
             }
         }
         private fun chip(ch: Channel, p: Program, now: Long): View {
             val on = now in p.start..p.end; val past = p.end <= now
+            val minutes = ((p.end - p.start) / 60000).coerceAtLeast(15L).toInt()
             return LinearLayout(this@PhoneGuideActivity).apply {
                 orientation = LinearLayout.VERTICAL; setPadding(dp(12), 0, dp(12), 0); gravity = Gravity.CENTER_VERTICAL
                 background = rr(if (on) N.TEXT else if (past) N.SURFACE2 else N.SURFACE, dp(12)); clipRound(dp(12))
-                addView(ptxt(p.title, 14, if (on) N.INK else if (past) N.DIM else N.TEXT, if (on) 600 else 500).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END; layoutParams = LinearLayout.LayoutParams(dp(160), -2) })
+                addView(ptxt(p.title, 14, if (on) N.INK else if (past) N.DIM else N.TEXT, if (on) 600 else 500).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END })
                 addView(ptxt(fmtRange(p), 12, if (on) N.INK2 else N.MUTED, mono = true), LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(2) })
+                if (on) addView(Bar(context, dp(3)).apply { progress = ((now - p.start).toFloat() / (p.end - p.start).coerceAtLeast(1)).coerceIn(0f, 1f) }, LinearLayout.LayoutParams(-1, dp(3)).apply { topMargin = dp(6) })
                 isClickable = true; setOnClickListener { openDetails(ch, p) }; ripple()
-                layoutParams = LinearLayout.LayoutParams(-2, dp(60)).apply { marginEnd = dp(8) }
+                layoutParams = LinearLayout.LayoutParams((pxPerMin * minutes).coerceAtLeast(dp(110)), dp(64)).apply { marginEnd = dp(6) }
             }
         }
     }
