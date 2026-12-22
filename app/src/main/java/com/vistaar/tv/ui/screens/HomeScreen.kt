@@ -115,12 +115,20 @@ fun HomeScreen(nav: NavHostController) {
         }
         Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(20.dp)) {
             val heroListState = rememberLazyListState()
+            val heroDensity = androidx.compose.ui.platform.LocalDensity.current
             // Only move the muted preview once the fling has actually settled -- reading firstVisibleItemIndex
             // live during the drag flipped it (and tore the ExoPlayer down/rebuilt it) on every item boundary
             // crossed mid-swipe, which is what made the carousel feel broken rather than just not auto-switching.
+            // firstVisibleItemIndex itself lags behind the real settled card once its scroll offset has run past
+            // a full card's width (it can stay 0 with an 900+px offset after a snap to card 2) -- dividing the
+            // offset by one card's on-screen pitch gives the card actually in view instead of trusting that index.
             var heroSnappedIndex by remember { mutableStateOf(0) }
             LaunchedEffect(heroListState.isScrollInProgress) {
-                if (!heroListState.isScrollInProgress) heroSnappedIndex = heroListState.firstVisibleItemIndex
+                if (!heroListState.isScrollInProgress) {
+                    val pitchPx = with(heroDensity) { (334.dp + 12.dp).toPx() }
+                    val shift = (heroListState.firstVisibleItemScrollOffset / pitchPx).let { kotlin.math.round(it).toInt() }
+                    heroSnappedIndex = heroListState.firstVisibleItemIndex + shift
+                }
             }
             // Top row is what the viewer was actually watching, not just the first few channels in plan order --
             // falls back to the plain channel pool only on a fresh install with no watch history yet.
