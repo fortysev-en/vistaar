@@ -74,6 +74,7 @@ class PhonePlayerActivity : Activity() {
     private lateinit var errorCard: FrameLayout
     private lateinit var errMsg: TextView
     private lateinit var audioSheet: FrameLayout
+    private lateinit var audioSheetCard: View
     private lateinit var audioSheetTitle: TextView
     private lateinit var audioList: LinearLayout
     private lateinit var video: FrameLayout
@@ -233,11 +234,13 @@ class PhonePlayerActivity : Activity() {
         audioSheetTitle = ptxt("Audio", 18, N.TEXT, 600)
         audioSheet = FrameLayout(this).apply {
             visibility = View.GONE; setBackgroundColor(0x80000000.toInt()); isClickable = true; setOnClickListener { closeAudio() }
-            addView(LinearLayout(this@PhonePlayerActivity).apply {
+            audioSheetCard = LinearLayout(this@PhonePlayerActivity).apply {
                 orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(16), dp(20), dp(28)); background = rr(0xFF15181E.toInt(), dp(24))
+                addView(ptxt("", 4, 0).apply { background = rr(0x33FFFFFF, dp(2)) }, LinearLayout.LayoutParams(dp(36), dp(4)).apply { gravity = Gravity.CENTER_HORIZONTAL; bottomMargin = dp(14) })
                 addView(audioSheetTitle, LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = dp(12) })
                 addView(audioList)
-            }, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
+            }
+            addView(audioSheetCard, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
         }
 
         scroll = ScrollView(this).apply { addView(info) }
@@ -403,7 +406,22 @@ class PhonePlayerActivity : Activity() {
     private fun showError(msg: String) { errorCard.visibility = View.VISIBLE; errMsg.text = msg }
     private fun hideError() { errorCard.visibility = View.GONE }
 
-    private fun closeAudio() { audioSheet.visibility = View.GONE }
+    /** Slide-up + fade instead of an instant VISIBLE/GONE flip -- a bottom sheet that just appears reads as a
+     * glitch, not a deliberate surface sliding into place. */
+    private fun showAudioSheet() {
+        audioSheet.visibility = View.VISIBLE
+        audioSheet.alpha = 0f
+        audioSheetCard.translationY = dp(400).toFloat()
+        audioSheet.animate().alpha(1f).setDuration(160).start()
+        audioSheetCard.animate().translationY(0f).setDuration(240).setInterpolator(android.view.animation.DecelerateInterpolator()).start()
+    }
+
+    private fun closeAudio() {
+        audioSheet.animate().alpha(0f).setDuration(150).start()
+        audioSheetCard.animate().translationY(dp(400).toFloat()).setDuration(180)
+            .setInterpolator(android.view.animation.AccelerateInterpolator())
+            .withEndAction { audioSheet.visibility = View.GONE }.start()
+    }
 
     /** Same track-selection logic as PlayerActivity's openAudio() (pure ExoPlayer/Media3 API, nothing TV-specific) --
      * only the list itself is a new phone-styled bottom sheet instead of a D-pad side panel. */
@@ -424,7 +442,7 @@ class PhonePlayerActivity : Activity() {
                 closeAudio()
             })
         }
-        audioSheet.visibility = View.VISIBLE
+        showAudioSheet()
     }
 
     /** Same idea as [openAudio] but for C.TRACK_TYPE_VIDEO -- picking a resolution/bitrate rendition instead of
@@ -451,7 +469,7 @@ class PhonePlayerActivity : Activity() {
                 closeAudio()
             })
         }
-        audioSheet.visibility = View.VISIBLE
+        showAudioSheet()
     }
 
     private fun sheetRow(name: String, sub: String, on: Boolean, onClick: () -> Unit): View =

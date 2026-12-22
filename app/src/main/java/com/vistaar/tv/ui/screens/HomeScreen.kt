@@ -162,7 +162,7 @@ private fun MiniPlayer(c: Channel, pool: List<Channel>, modifier: Modifier = Mod
             .height(56.dp)
             .clip(RoundedCornerShape(16.dp))
             .background(N.surface3)
-            .clickable { onPlay(c, pool) }
+            .pressScale { onPlay(c, pool) }
             .padding(start = 6.dp, end = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
