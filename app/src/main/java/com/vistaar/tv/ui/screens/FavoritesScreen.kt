@@ -98,7 +98,7 @@ fun FavoritesScreen(nav: NavHostController) {
                 }
             }
             Text(
-                if (editing) "Tap \u2212 to remove." else "Long-press a channel to reorder. Your list syncs to TV and PC.",
+                if (editing) "Tap \u2212 to remove." else "Your list syncs to TV and PC.",
                 fontSize = 13.sp, color = N.textTertiary,
                 modifier = Modifier.padding(start = 20.dp, top = 10.dp, bottom = 14.dp),
             )
