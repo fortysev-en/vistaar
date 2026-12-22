@@ -33,6 +33,7 @@
             android:exported="false"
             android:windowSoftInputMode="stateHidden|adjustPan" />
         <activity android:name=".PhoneHomeActivity" android:exported="false" />
+        <activity android:name=".PhoneAppActivity" android:exported="false" />
         <activity
             android:name=".PhoneLiveTvActivity"
             android:exported="false"

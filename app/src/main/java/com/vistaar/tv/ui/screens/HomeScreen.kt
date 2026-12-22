@@ -1,0 +1,218 @@
+package com.vistaar.tv.ui.screens
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.outlined.Cast
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.navigation.NavHostController
+import com.vistaar.tv.ArtView
+import com.vistaar.tv.BrandMark
+import com.vistaar.tv.Catalog
+import com.vistaar.tv.Channel
+import com.vistaar.tv.PhoneLogo
+import com.vistaar.tv.PhonePlayerActivity
+import com.vistaar.tv.langName
+import com.vistaar.tv.ui.components.NavTab
+import com.vistaar.tv.ui.components.VBottomNav
+import com.vistaar.tv.ui.theme.N
+
+/** AndHome: hero carousel, continue watching, favorites, mini-player, bottom nav. Hero art and channel logos
+ * reuse the app's existing ArtView/PhoneLogo (same procedural gradients and real logos the rest of the app
+ * already has) rather than redrawing them in Compose. */
+@Composable
+fun HomeScreen(nav: NavHostController) {
+    val ctx = LocalContext.current
+    var pool by remember { mutableStateOf(Catalog.playableChannels().ifEmpty { Catalog.freeChannels() }) }
+    var recents by remember { mutableStateOf(Catalog.recents()) }
+    var favs by remember { mutableStateOf(Catalog.favourites()) }
+    var scanning by remember { mutableStateOf(Catalog.scanning) }
+
+    DisposableEffect(Unit) {
+        fun refresh() {
+            pool = Catalog.playableChannels().ifEmpty { Catalog.freeChannels() }
+            recents = Catalog.recents(); favs = Catalog.favourites(); scanning = Catalog.scanning
+        }
+        Catalog.onChange = { refresh() }; Catalog.start(false); refresh()
+        onDispose { Catalog.onChange = null }
+    }
+
+    fun play(c: Channel, playlist: List<Channel>) {
+        val ids = playlist.map { it.id }.toLongArray()
+        ctx.startActivity(android.content.Intent(ctx, PhonePlayerActivity::class.java).putExtra("id", c.id).putExtra("ids", ids))
+    }
+
+    Scaffold(
+        containerColor = N.bg,
+        topBar = { HomeHeader(onCast = {}, onSearch = { nav.navigate("live") }) },
+        bottomBar = { VBottomNav(NavTab.Home) { nav.navigate(it.route) } },
+    ) { padding ->
+        if (pool.isEmpty() && scanning) {
+            Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
+                Text("Loading your channels\u2026", color = N.textSecondary)
+            }
+            return@Scaffold
+        }
+        Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+            Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                pool.take(4).forEach { HeroCard(it, pool) { c, p -> play(c, p) } }
+            }
+            Section(title = "Continue watching", action = "See all", onAction = { nav.navigate("live") }) {
+                Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    recents.forEach { ContinueCard(it, recents) { c, p -> play(c, p) } }
+                }
+            }
+            Section(title = "Your favorites", action = "Edit", onAction = { nav.navigate("favorites") }) {
+                Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    favs.forEach { FavCircle(it, favs) { c, p -> play(c, p) } }
+                }
+            }
+            Spacer(Modifier.height(72.dp)) // room for the mini player docked above the bottom nav
+        }
+        recents.firstOrNull()?.let { np ->
+            Box(Modifier.fillMaxSize().padding(padding)) {
+                MiniPlayer(np, recents, Modifier.align(Alignment.BottomStart)) { c, p -> play(c, p) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MiniPlayer(c: Channel, pool: List<Channel>, modifier: Modifier = Modifier, onPlay: (Channel, List<Channel>) -> Unit) {
+    Row(
+        modifier
+            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .fillMaxWidth()
+            .height(56.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(N.surface3)
+            .clickable { onPlay(c, pool) }
+            .padding(start = 6.dp, end = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.width(76.dp).height(44.dp).clip(RoundedCornerShape(10.dp))) {
+            AndroidView(factory = { ArtView(it, c.id.toInt()) }, modifier = Modifier.fillMaxSize())
+        }
+        Column(Modifier.padding(start = 12.dp).weight(1f)) {
+            Text(Catalog.label(c), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = N.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(langName(c.lang) + " \u00b7 Live", fontSize = 12.sp, color = N.textSecondary)
+        }
+        Icon(Icons.Filled.PlayArrow, "Play", tint = N.accent)
+    }
+}
+
+@Composable
+private fun HomeHeader(onCast: () -> Unit, onSearch: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(N.bg, N.bg.copy(alpha = 0f))))
+            .padding(start = 20.dp, end = 8.dp, top = 12.dp).height(60.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        AndroidView(factory = { BrandMark(it) }, modifier = Modifier.size(28.dp))
+        Text("Vistaar", Modifier.padding(start = 10.dp), fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = N.textPrimary)
+        Spacer(Modifier.width(0.dp).weight(1f))
+        IconButton(onClick = onCast) { Icon(Icons.Outlined.Cast, "Cast to a TV", tint = N.textPrimary) }
+        IconButton(onClick = onSearch) { Icon(Icons.Outlined.Search, "Search", tint = N.textPrimary) }
+    }
+}
+
+@Composable
+private fun Section(title: String, action: String, onAction: () -> Unit, content: @Composable () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(title, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = N.textPrimary)
+            Text(action, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = N.accent, modifier = Modifier.clickable { onAction() })
+        }
+        content()
+    }
+}
+
+@Composable
+private fun HeroCard(c: Channel, pool: List<Channel>, onPlay: (Channel, List<Channel>) -> Unit) {
+    Box(
+        Modifier.width(334.dp).height(224.dp).clip(RoundedCornerShape(22.dp)).clickable { onPlay(c, pool) },
+    ) {
+        AndroidView(factory = { ArtView(it, c.id.toInt()) }, modifier = Modifier.fillMaxSize())
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.3f to androidx.compose.ui.graphics.Color.Transparent, 1f to N.bg.copy(alpha = 0.9f))))
+        Box(Modifier.padding(16.dp)) {
+            Row(
+                Modifier.background(N.live, RoundedCornerShape(6.dp)).padding(horizontal = 8.dp, vertical = 2.dp),
+            ) { Text("LIVE", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = N.textPrimary, letterSpacing = 0.06.sp) }
+        }
+        Column(Modifier.align(Alignment.BottomStart).padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                AndroidView(factory = { ctx -> PhoneLogo(ctx, 40, 11).apply { bind(c) } })
+                Column(Modifier.padding(start = 12.dp)) {
+                    Text(Catalog.label(c), fontSize = 21.sp, fontWeight = FontWeight.Bold, color = N.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(langName(c.lang) + (if (c.hd) " \u00b7 HD" else ""), fontSize = 13.sp, color = N.textSecondary)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ContinueCard(c: Channel, pool: List<Channel>, onPlay: (Channel, List<Channel>) -> Unit) {
+    Column(Modifier.width(200.dp).clickable { onPlay(c, pool) }) {
+        Box(Modifier.fillMaxWidth().height(112.dp).clip(RoundedCornerShape(14.dp))) {
+            AndroidView(factory = { ArtView(it, c.id.toInt()) }, modifier = Modifier.fillMaxSize())
+            Row(Modifier.align(Alignment.TopStart).padding(8.dp).background(N.live, RoundedCornerShape(5.dp)).padding(horizontal = 6.dp, vertical = 1.dp)) {
+                Text("LIVE", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = N.textPrimary)
+            }
+            Box(Modifier.align(Alignment.BottomStart).padding(8.dp)) {
+                AndroidView(factory = { ctx -> PhoneLogo(ctx, 26, 7).apply { bind(c) } })
+            }
+        }
+        Text(Catalog.label(c), Modifier.padding(top = 8.dp), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = N.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(langName(c.lang), fontSize = 12.sp, color = N.textSecondary)
+    }
+}
+
+@Composable
+private fun FavCircle(c: Channel, pool: List<Channel>, onPlay: (Channel, List<Channel>) -> Unit) {
+    Column(Modifier.width(64.dp).clickable { onPlay(c, pool) }, horizontalAlignment = Alignment.CenterHorizontally) {
+        AndroidView(factory = { ctx -> PhoneLogo(ctx, 60, 30).apply { bind(c) } })
+        Text(Catalog.label(c), Modifier.padding(top = 6.dp), fontSize = 11.sp, color = N.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
