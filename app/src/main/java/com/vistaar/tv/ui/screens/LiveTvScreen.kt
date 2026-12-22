@@ -220,7 +220,10 @@ private fun ChannelRow(c: Channel, onClick: () -> Unit) {
     var off by remember(c.id) { mutableStateOf(false) }
     var progress by remember(c.id) { mutableStateOf(0f) }
     var until by remember(c.id) { mutableStateOf("") }
-    val fav = remember(c.id) { Catalog.isFav(c.id) }
+    // Not remembered: a favourite toggled on the player screen (a separate Activity) only reaches this row
+    // through Catalog.onChange recomposing LiveTvScreen, so this has to be re-read on every recomposition
+    // rather than frozen at the row's first composition.
+    val fav = Catalog.isFav(c.id)
 
     DisposableEffect(c.id) {
         Epg.load(c.id) { epg ->

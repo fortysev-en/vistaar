@@ -144,6 +144,10 @@ object Catalog {
         else Store.prefs.edit().putString("favNames", names().apply { remove(id.toString()) }.toString())
             .putString("favOrder", favOrder().filter { it != id.toString() }.joinToString(",")).apply() // a removed favourite forgets its name and place
         Store.prefs.edit().putString("favs", favs.joinToString(",")).apply()
+        // Toggled from the player (its own Activity, not this screen) is still toggled here -- without this,
+        // nothing listening for Catalog.onChange ever found out, so a channel row's star stayed stale until
+        // something unrelated happened to trigger a refresh.
+        changed()
         return id in favs
     }
 

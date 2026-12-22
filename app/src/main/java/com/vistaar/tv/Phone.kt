@@ -52,11 +52,17 @@ internal fun View.pressScale(down: Float = 0.92f) {
     }
 }
 
-/** A round touch target with a ripple and centered content, the phone equivalent of the TV's focusSkin() rings. */
+/** A round touch target with a ripple and centered content, the phone equivalent of the TV's focusSkin() rings.
+ * The system's borderless ripple is deliberately allowed to bleed out past its view's own bounds in a circle --
+ * fine normally, but any parent that clips its children (the default) then chops that overflow off flat at its
+ * own edge, which is what read as a square flash behind a button with a visible background (the favourite
+ * star's tinted circle) instead of the round one everywhere else. Masking the ripple to this view's own circle
+ * keeps it bounded to exactly the 48dp/44dp it's drawn in, so there's nothing left to clip. */
 internal fun Context.tapCircle(sizeDp: Int, content: View): FrameLayout = FrameLayout(this).apply {
     isClickable = true; isFocusable = true; background = rr(0, dp(sizeDp / 2))
-    val tv = TypedValue(); theme.resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, tv, true)
-    foreground = androidx.core.content.ContextCompat.getDrawable(this@tapCircle, tv.resourceId)
+    foreground = android.graphics.drawable.RippleDrawable(
+        android.content.res.ColorStateList.valueOf(0x33FFFFFF), null, rr(-1, dp(sizeDp / 2)),
+    )
     addView(content, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
     layoutParams = LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp))
     pressScale()
