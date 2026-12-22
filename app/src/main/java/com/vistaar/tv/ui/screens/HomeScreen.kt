@@ -27,6 +27,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.VolumeOff
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Icon
@@ -250,10 +251,18 @@ private fun HeroCard(c: Channel, pool: List<Channel>, autoplayMuted: Boolean, on
         AndroidView(factory = { ArtView(it, c.id.toInt()) }, modifier = Modifier.fillMaxSize())
         if (autoplayMuted) HeroPreview(c, Modifier.fillMaxSize())
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.3f to androidx.compose.ui.graphics.Color.Transparent, 1f to N.bg.copy(alpha = 0.9f))))
-        Box(Modifier.padding(16.dp)) {
+        Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.SpaceBetween) {
             Row(
                 Modifier.background(N.live, RoundedCornerShape(6.dp)).padding(horizontal = 8.dp, vertical = 2.dp),
             ) { Text("LIVE", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = N.textPrimary, letterSpacing = 0.06.sp) }
+            // The preview autoplays muted (no per-card unmute control) -- a silent badge instead of a toggle,
+            // so it reads as a deliberate choice rather than a video that's just failing to play sound.
+            if (autoplayMuted) {
+                Icon(
+                    Icons.Filled.VolumeOff, "Muted", tint = N.textPrimary,
+                    modifier = Modifier.size(28.dp).clip(RoundedCornerShape(14.dp)).background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.35f)).padding(5.dp),
+                )
+            }
         }
         Column(Modifier.align(Alignment.BottomStart).padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
