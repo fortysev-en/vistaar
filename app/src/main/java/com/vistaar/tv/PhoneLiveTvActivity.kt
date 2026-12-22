@@ -78,10 +78,15 @@ class PhoneLiveTvActivity : Activity() {
 
     private fun play(c: Channel) = goPhone(Intent(this, PhonePlayerActivity::class.java).putExtra("id", c.id).putExtra("ids", adapter.items.map { it.id }.toLongArray()))
 
+    private lateinit var navHost: FrameLayout
+
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
         Store.init(this)
         adapter = Adapter()
+        // Jio TV is its own bottom-nav tab but the same screen, source-filtered -- the intent extra is how the
+        // nav tells this Activity which filter to land on.
+        if (intent.getIntExtra("source", 0) == 1) source = 1
 
         val title = ptxt("Live TV", 28, N.TEXT, 600)
         count = ptxt("", 13, N.MUTED)
@@ -115,10 +120,11 @@ class PhoneLiveTvActivity : Activity() {
             addView(HorizontalScrollView(this@PhoneLiveTvActivity).apply { isHorizontalScrollBarEnabled = false; addView(chips) }, LinearLayout.LayoutParams(-1, -2).apply { marginStart = dp(-20); marginEnd = dp(-20) })
         }
 
+        navHost = FrameLayout(this)
         setContentView(FrameLayout(this).apply {
             setBackgroundColor(N.BG)
             addView(LinearLayout(this@PhoneLiveTvActivity).apply { orientation = LinearLayout.VERTICAL; addView(header); addView(FrameLayout(this@PhoneLiveTvActivity).apply { addView(list); addView(empty) }, LinearLayout.LayoutParams(-1, 0, 1f)) }, FrameLayout.LayoutParams(-1, -1))
-            addView(phoneBottomNav(PhoneLiveTvActivity::class.java), FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
+            addView(navHost, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
         })
     }
 
@@ -178,6 +184,8 @@ class PhoneLiveTvActivity : Activity() {
         val fresh = sourcePool(source)
         if (!force && fresh == all) return
         all = fresh; buildSourceChips(); buildChips(); refresh()
+        navHost.removeAllViews()
+        navHost.addView(phoneBottomNav(PhoneLiveTvActivity::class.java, if (source == 1) "jio" else "default"))
     }
 
     override fun onResume() { super.onResume(); Catalog.onChange = { render() }; Catalog.start(false); render() }

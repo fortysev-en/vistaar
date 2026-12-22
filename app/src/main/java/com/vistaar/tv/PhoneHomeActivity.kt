@@ -8,6 +8,7 @@ import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.Toast
@@ -82,6 +83,11 @@ class PhoneHomeActivity : Activity() {
 
     private fun heroCard(c: Channel, pool: List<Channel>): View {
         val art = ArtView(this, c.id.toInt())
+        // A giant, barely-there copy of the channel's own logo bleeding off the top-right corner -- the backdrop
+        // is otherwise just an abstract gradient (no real stills to show), so this gives each card its own
+        // identity and some depth instead of empty colour, without the cost/risk of an actual video preview.
+        val watermark = ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_CENTER; alpha = 0.14f }
+        Images.load(watermark, c.logo)
         // Two-stage scrim: a soft lift from the very bottom plus a shallower one most of the way up, so title
         // text is always legible against the art without flattening the whole card to one block of black.
         val shade = View(this).apply { background = GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP, intArrayOf(0xF2070809.toInt(), 0x66070809.toInt(), 0)) }
@@ -95,6 +101,7 @@ class PhoneHomeActivity : Activity() {
             clipRound(dp(22)); isClickable = true; setOnClickListener { play(c, pool) }; ripple(); pressScale(0.97f)
             elevation = dp(10).toFloat()
             addView(art, FrameLayout.LayoutParams(-1, -1))
+            addView(watermark, FrameLayout.LayoutParams(dp(190), dp(190), Gravity.TOP or Gravity.END).apply { setMargins(0, dp(-30), dp(-30), 0) })
             addView(shade, FrameLayout.LayoutParams(-1, -1))
             addView(live, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START).apply { setMargins(dp(16), dp(16), 0, 0) })
             addView(LinearLayout(this@PhoneHomeActivity).apply {

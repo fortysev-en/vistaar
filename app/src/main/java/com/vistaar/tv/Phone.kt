@@ -82,10 +82,12 @@ internal class PhoneLogo(ctx: Context, sizeDp: Int, radiusDp: Int, fill: Int = 0
     }
 }
 
-/** Bottom tab bar: Home / Live TV / Guide / Favorites. */
-internal fun Activity.phoneBottomNav(active: Class<out Activity>): LinearLayout {
-    fun tab(label: String, icon: Int, cls: Class<out Activity>?): LinearLayout {
-        val on = cls == active
+/** Bottom tab bar: Home / Live TV / Jio TV / Guide / Favorites. "Jio TV" shares PhoneLiveTvActivity with "Live TV"
+ * (a source-filtered view of the same screen, not a separate one) -- [variant] disambiguates which of the two
+ * is the active tab, since both resolve to the same Activity class. */
+internal fun Activity.phoneBottomNav(active: Class<out Activity>, variant: String = "default"): LinearLayout {
+    fun tab(label: String, icon: Int, cls: Class<out Activity>?, tabVariant: String = "default"): LinearLayout {
+        val on = cls == active && tabVariant == variant
         val col = if (on) N.ACCENT else N.MUTED
         val badge = FrameLayout(this).apply {
             if (on) background = rr(0x2E5AA9FF, dp(15))
@@ -103,7 +105,11 @@ internal fun Activity.phoneBottomNav(active: Class<out Activity>): LinearLayout 
             pressScale(0.9f)
             setOnClickListener {
                 if (cls == null) Toast.makeText(this@phoneBottomNav, "$label is coming soon", Toast.LENGTH_SHORT).show()
-                else if (cls != this@phoneBottomNav::class.java) { goPhone(Intent(this@phoneBottomNav, cls).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)); finish() }
+                else if (!on) {
+                    val i = Intent(this@phoneBottomNav, cls).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                    if (tabVariant == "jio") i.putExtra("source", 1)
+                    goPhone(i); finish()
+                }
             }
         }
     }
@@ -111,6 +117,7 @@ internal fun Activity.phoneBottomNav(active: Class<out Activity>): LinearLayout 
         setPadding(dp(8), dp(8), dp(8), dp(16)); background = rr(0xF60E1014.toInt(), 0)
         addView(tab("Home", R.drawable.ic_home, PhoneHomeActivity::class.java))
         addView(tab("Live TV", R.drawable.ic_livetv, PhoneLiveTvActivity::class.java))
+        addView(tab("Jio TV", R.drawable.ic_crown, PhoneLiveTvActivity::class.java, "jio"))
         addView(tab("Guide", R.drawable.ic_guide, PhoneGuideActivity::class.java))
         addView(tab("Favorites", R.drawable.ic_star, PhoneFavoritesActivity::class.java))
     }
