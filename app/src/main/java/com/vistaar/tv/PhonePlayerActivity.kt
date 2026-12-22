@@ -187,14 +187,18 @@ class PhonePlayerActivity : Activity() {
             }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(16) })
             addView(progTitle, LinearLayout.LayoutParams(-1, -2))
             addView(progMeta, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
+            // Plain pills with no icon, border, or tap feedback read as inert labels, not buttons -- a leading
+            // icon plus the ripple() every other tappable row on this screen already has fixes both.
+            fun pillBtn(label: String, iconRes: Int, onClick: () -> Unit) = LinearLayout(this@PhonePlayerActivity).apply {
+                gravity = Gravity.CENTER_VERTICAL; setPadding(dp(14), 0, dp(16), 0)
+                background = rr(N.SURFACE, dp(20)); clipRound(dp(20)); setOnClickListener { onClick() }; ripple()
+                addView(picon(iconRes, 16, N.TEXT2), LinearLayout.LayoutParams(dp(16), dp(16)))
+                addView(ptxt(label, 14, N.TEXT, 500), LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(8) })
+                layoutParams = LinearLayout.LayoutParams(-2, dp(40))
+            }
             addView(LinearLayout(this@PhonePlayerActivity).apply {
-                addView(ptxt("Audio", 14, N.TEXT, 500).apply {
-                    setPadding(dp(14), 0, dp(14), 0); background = rr(N.SURFACE, dp(20)); setOnClickListener { openAudio() }
-                }, LinearLayout.LayoutParams(-2, dp(40)).apply { marginEnd = dp(10) })
-                addView(ptxt("Schedule", 14, N.TEXT, 500).apply {
-                    setPadding(dp(14), 0, dp(14), 0); background = rr(N.SURFACE, dp(20))
-                    setOnClickListener { goPhone(Intent(this@PhonePlayerActivity, PhoneGuideActivity::class.java)) }
-                }, LinearLayout.LayoutParams(-2, dp(40)))
+                addView(pillBtn("Audio", R.drawable.ic_audio) { openAudio() }.apply { (layoutParams as LinearLayout.LayoutParams).marginEnd = dp(10) })
+                addView(pillBtn("Schedule", R.drawable.ic_guide) { goPhone(Intent(this@PhonePlayerActivity, PhoneGuideActivity::class.java)) })
             }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(14); bottomMargin = dp(16) })
             addView(upNextRow, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(20) })
             addView(ptxt("More live channels", 16, N.TEXT, 600), LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = dp(6) })
