@@ -56,7 +56,10 @@ class PhoneHomeActivity : Activity() {
         }
 
         val header = LinearLayout(this).apply {
-            setPadding(dp(20), dp(44), dp(8), 0); gravity = Gravity.CENTER_VERTICAL
+            // The window isn't edge-to-edge, so Android already reserves space below the status bar on its own --
+            // a dp(44)-ish top pad here was double-counting that inset on top of the system's own, which is
+            // exactly the "padding at the top" every screen had. This is just breathing room now.
+            setPadding(dp(20), dp(12), dp(8), 0); gravity = Gravity.CENTER_VERTICAL
             background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(N.BG, 0))
             addView(BrandMark(this@PhoneHomeActivity), LinearLayout.LayoutParams(dp(28), dp(28)))
             addView(ptxt("Vistaar", 22, N.TEXT, 600), LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(10) })

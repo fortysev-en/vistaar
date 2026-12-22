@@ -130,7 +130,7 @@ class PhoneLoginActivity : Activity() {
 
         val back = tapCircle(48, picon(R.drawable.ic_left, 20)).apply { setOnClickListener { @Suppress("DEPRECATION") onBackPressed() } }
         val card = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; setPadding(dp(24), dp(72), dp(24), dp(24))
+            orientation = LinearLayout.VERTICAL; setPadding(dp(24), dp(28), dp(24), dp(24))
             addView(back, LinearLayout.LayoutParams(dp(48), dp(48)).apply { leftMargin = dp(-12); bottomMargin = dp(8) })
             addView(BrandMark(this@PhoneLoginActivity), LinearLayout.LayoutParams(dp(40), dp(40)))
             addView(heading, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(16) })

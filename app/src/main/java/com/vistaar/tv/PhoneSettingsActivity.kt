@@ -27,7 +27,7 @@ class PhoneSettingsActivity : Activity() {
         Store.init(this)
         rows = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(8), dp(16), dp(40)) }
         val header = LinearLayout(this).apply {
-            gravity = Gravity.CENTER_VERTICAL; setPadding(dp(8), dp(52), dp(20), dp(16))
+            gravity = Gravity.CENTER_VERTICAL; setPadding(dp(8), dp(12), dp(20), dp(16))
             addView(tapCircle(44, picon(R.drawable.ic_left, 20)).apply { setOnClickListener { finishPhone() } })
             addView(ptxt("Settings", 24, N.TEXT, 600), LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(8) })
         }

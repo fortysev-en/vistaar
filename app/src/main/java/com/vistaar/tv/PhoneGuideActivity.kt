@@ -94,7 +94,7 @@ class PhoneGuideActivity : Activity() {
         adapter = Adapter()
         val list = RecyclerView(this).apply { layoutManager = LinearLayoutManager(this@PhoneGuideActivity); adapter = this@PhoneGuideActivity.adapter; setPadding(0, 0, 0, dp(90)); clipToPadding = false }
         val header = LinearLayout(this).apply {
-            gravity = Gravity.CENTER_VERTICAL; setPadding(dp(20), dp(52), dp(20), dp(12))
+            gravity = Gravity.CENTER_VERTICAL; setPadding(dp(20), dp(12), dp(20), dp(12))
             addView(ptxt("Guide", 28, N.TEXT, 600), LinearLayout.LayoutParams(0, -2, 1f))
         }
 

@@ -43,7 +43,7 @@ class PhoneFavoritesActivity : Activity() {
         }
 
         val header = LinearLayout(this).apply {
-            gravity = Gravity.CENTER_VERTICAL; setPadding(dp(20), dp(52), dp(12), dp(0))
+            gravity = Gravity.CENTER_VERTICAL; setPadding(dp(20), dp(12), dp(12), dp(0))
             addView(LinearLayout(this@PhoneFavoritesActivity).apply {
                 gravity = Gravity.BOTTOM
                 addView(ptxt("Favourites", 28, N.TEXT, 600)); addView(count, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(10); bottomMargin = dp(4) })

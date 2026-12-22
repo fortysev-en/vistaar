@@ -101,7 +101,7 @@ class PhoneLiveTvActivity : Activity() {
         empty = ptxt("", 15, N.MUTED).apply { gravity = Gravity.CENTER; visibility = View.GONE }
 
         val header = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(52), dp(20), dp(12))
+            orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(12), dp(20), dp(12))
             addView(LinearLayout(this@PhoneLiveTvActivity).apply {
                 gravity = Gravity.CENTER_VERTICAL
                 addView(title, LinearLayout.LayoutParams(0, -2, 1f)); addView(count)
