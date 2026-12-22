@@ -112,13 +112,21 @@ fun GuideScreen(nav: NavHostController) {
                 Spacer(Modifier.width(LEFT_COL_DP.dp).height(28.dp))
                 Box(Modifier.horizontalScroll(hState).weight(1f)) {
                     Box(Modifier.width(gridWidthDp.dp).height(28.dp)) {
-                        for (m in 0..TOTAL_MINUTES step TICK_STEP_MIN) {
-                            val onHour = m % 60 == 0
-                            val t = dayStartMillis() + m * 60000L
-                            val label = java.text.SimpleDateFormat(if (onHour) "h a" else ":30", java.util.Locale.US).format(java.util.Date(t))
+                        // The day's tick labels never change once computed -- they don't depend on `channels` at
+                        // all -- but used to live inline in the composable body, so every unrelated recomposition
+                        // (e.g. a Catalog.scanning tick) re-ran ~50 SimpleDateFormat formats for nothing.
+                        val ticks = remember {
+                            (0..TOTAL_MINUTES step TICK_STEP_MIN).map { m ->
+                                val onHour = m % 60 == 0
+                                val t = dayStartMillis() + m * 60000L
+                                val label = java.text.SimpleDateFormat(if (onHour) "h a" else ":30", java.util.Locale.US).format(java.util.Date(t))
+                                Triple(label, onHour, xOfDp(t))
+                            }
+                        }
+                        ticks.forEach { (label, onHour, x) ->
                             Text(
                                 label, fontSize = if (onHour) 11.sp else 9.sp, color = if (onHour) N.textTertiary else N.textTertiary.copy(alpha = 0.6f),
-                                modifier = Modifier.padding(start = (xOfDp(t) + 4).dp, top = if (onHour) 6.dp else 9.dp),
+                                modifier = Modifier.padding(start = (x + 4).dp, top = if (onHour) 6.dp else 9.dp),
                             )
                         }
                         val nowX = xOfDp(System.currentTimeMillis())

@@ -4,9 +4,8 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
@@ -43,13 +42,13 @@ class PhoneAppActivity : ComponentActivity() {
 
 @Composable
 fun VistaarNavHost(nav: NavHostController, start: String = "home") {
-    // Bottom-nav tabs are siblings, not a forward/back push -- a quick crossfade reads as instant, where the
-    // default 300ms slide (meant for drilling into a screen) is what felt like a lag switching tabs.
-    val fast = tween<Float>(120)
+    // Bottom-nav tabs are siblings, not a forward/back push -- even a 120ms crossfade keeps both screens alive
+    // and compositing (including their AndroidView-backed logos/art) for the whole transition, which is what
+    // still read as laggy. Real apps don't animate sibling bottom-tab switches at all, so neither does this one.
     NavHost(
         navController = nav, startDestination = start, modifier = Modifier.fillMaxSize().background(N.bg),
-        enterTransition = { fadeIn(fast) }, exitTransition = { fadeOut(fast) },
-        popEnterTransition = { fadeIn(fast) }, popExitTransition = { fadeOut(fast) },
+        enterTransition = { EnterTransition.None }, exitTransition = { ExitTransition.None },
+        popEnterTransition = { EnterTransition.None }, popExitTransition = { ExitTransition.None },
     ) {
         composable("home") { HomeScreen(nav) }
         composable("live") { LiveTvScreen(nav, source = 0) }

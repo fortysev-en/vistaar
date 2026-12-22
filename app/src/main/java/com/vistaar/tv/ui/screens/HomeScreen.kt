@@ -34,7 +34,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -66,6 +66,7 @@ import com.vistaar.tv.Channel
 import com.vistaar.tv.PhoneLogo
 import com.vistaar.tv.PhonePlayerActivity
 import com.vistaar.tv.PhoneSettingsActivity
+import com.vistaar.tv.R
 import com.vistaar.tv.Streams
 import com.vistaar.tv.langName
 import com.vistaar.tv.ui.components.NavTab
@@ -112,13 +113,22 @@ fun HomeScreen(nav: NavHostController) {
         }
         Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(20.dp)) {
             val heroListState = rememberLazyListState()
-            val heroSnappedIndex by remember { derivedStateOf { heroListState.firstVisibleItemIndex } }
+            // Only move the muted preview once the fling has actually settled -- reading firstVisibleItemIndex
+            // live during the drag flipped it (and tore the ExoPlayer down/rebuilt it) on every item boundary
+            // crossed mid-swipe, which is what made the carousel feel broken rather than just not auto-switching.
+            var heroSnappedIndex by remember { mutableStateOf(0) }
+            LaunchedEffect(heroListState.isScrollInProgress) {
+                if (!heroListState.isScrollInProgress) heroSnappedIndex = heroListState.firstVisibleItemIndex
+            }
+            // Top row is what the viewer was actually watching, not just the first few channels in plan order --
+            // falls back to the plain channel pool only on a fresh install with no watch history yet.
+            val heroPool = recents.ifEmpty { pool }
             LazyRow(
                 state = heroListState, flingBehavior = rememberSnapFlingBehavior(heroListState),
                 contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                itemsIndexed(pool.take(4), key = { _, c -> c.id }) { i, c ->
-                    HeroCard(c, pool, autoplayMuted = i == heroSnappedIndex) { ch, p -> play(ch, p) }
+                itemsIndexed(heroPool.take(4), key = { _, c -> c.id }) { i, c ->
+                    HeroCard(c, heroPool, autoplayMuted = i == heroSnappedIndex) { ch, p -> play(ch, p) }
                 }
             }
             Section(title = "Continue watching", action = "See all", onAction = { nav.navigate("live") }) {
@@ -131,6 +141,7 @@ fun HomeScreen(nav: NavHostController) {
                     favs.forEach { FavCircle(it, favs) { c, p -> play(c, p) } }
                 }
             }
+            MyPlaylistCard(Modifier.padding(horizontal = 20.dp)) { nav.navigate("myplaylist") }
             Spacer(Modifier.height(72.dp)) // room for the mini player docked above the bottom nav
         }
         recents.firstOrNull()?.let { np ->
@@ -277,5 +288,25 @@ private fun FavCircle(c: Channel, pool: List<Channel>, onPlay: (Channel, List<Ch
     Column(Modifier.width(64.dp).clip(RoundedCornerShape(16.dp)).clickable { onPlay(c, pool) }, horizontalAlignment = Alignment.CenterHorizontally) {
         AndroidView(factory = { ctx -> PhoneLogo(ctx, 60, 30).apply { bind(c) } })
         Text(Catalog.label(c), Modifier.padding(top = 6.dp), fontSize = 11.sp, color = N.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** My Playlist's entry point now that it's not a bottom-nav tab -- a single promo card, same idea as Netflix's
+ * "My List" shortcut tucked into the home feed rather than taking a tab slot of its own. */
+@Composable
+private fun MyPlaylistCard(modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Row(
+        modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(N.surface2).clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(N.surface3), contentAlignment = Alignment.Center) {
+            Icon(painterResource(R.drawable.ic_menu), "My Playlist", tint = N.textPrimary, modifier = Modifier.size(20.dp))
+        }
+        Column(Modifier.padding(start = 14.dp).weight(1f)) {
+            Text("My Playlist", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = N.textPrimary)
+            Text("Your own M3U link", fontSize = 13.sp, color = N.textSecondary)
+        }
+        Icon(painterResource(R.drawable.ic_right), null, tint = N.textTertiary, modifier = Modifier.size(16.dp))
     }
 }

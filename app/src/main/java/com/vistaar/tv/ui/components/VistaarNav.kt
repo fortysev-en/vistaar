@@ -49,13 +49,14 @@ enum class NavTab(val label: String, val iconRes: Int, val route: String) {
     Home("Home", R.drawable.ic_home, "home"),
     LiveTv("Live TV", R.drawable.ic_livetv, "live"),
     JioTv("Jio TV", R.drawable.ic_crown, "jio"),
-    MyPlaylist("My Playlist", R.drawable.ic_menu, "myplaylist"),
     Guide("Guide", R.drawable.ic_guide, "guide"),
     Favorites("Favorites", R.drawable.ic_star, "favorites"),
 }
 
+/** `current` is null for a screen reached by drilling in rather than by a tab (e.g. My Playlist, opened from a
+ * Home card) -- the bar still shows for quick navigation elsewhere, just with no tab marked selected. */
 @Composable
-fun VBottomNav(current: NavTab, onSelect: (NavTab) -> Unit) {
+fun VBottomNav(current: NavTab?, onSelect: (NavTab) -> Unit) {
     Row(
         Modifier.fillMaxWidth().height(80.dp).background(N.surface1.copy(alpha = 0.96f)).padding(PaddingValues(top = 8.dp, bottom = 16.dp, start = 8.dp, end = 8.dp)),
         horizontalArrangement = Arrangement.SpaceEvenly,

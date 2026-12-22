@@ -141,6 +141,9 @@ class PhonePlayerActivity : Activity() {
         bar = Bar(this, dp(2))
 
         val fullBtn = tapCircle(44, picon(R.drawable.ic_fullscreen, 18)).apply { setOnClickListener { requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE } }
+        // A gear in the video's own control row, next to fullscreen -- same spot YouTube puts quality/settings --
+        // instead of a pill buried in the scrollable info below the video.
+        val qualityBtn = tapCircle(44, picon(R.drawable.ic_quality, 18)).apply { setOnClickListener { openQuality() } }
         lockBtn = tapCircle(44, picon(R.drawable.ic_lock, 18)).apply { visibility = View.GONE; setOnClickListener { locked = !locked; applyLock() } }
         chNumBig = ptxt("", 28, N.TEXT, 600, mono = true).apply { gravity = Gravity.CENTER_HORIZONTAL }
         centerRow = LinearLayout(this).apply {
@@ -154,7 +157,8 @@ class PhonePlayerActivity : Activity() {
         topRow = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; addView(back); addView(View(this@PhonePlayerActivity), LinearLayout.LayoutParams(0, 0, 1f)); addView(lockBtn) }
         bottomRow = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
-            addView(liveBadge); addView(bar, LinearLayout.LayoutParams(0, dp(3), 1f).apply { marginStart = dp(10); marginEnd = dp(10) }); addView(fullBtn)
+            addView(liveBadge); addView(bar, LinearLayout.LayoutParams(0, dp(3), 1f).apply { marginStart = dp(10); marginEnd = dp(10) })
+            addView(qualityBtn); addView(fullBtn, LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginStart = dp(4) })
         }
         gestureIndicator = ptxt("", 15, N.TEXT, 600).apply {
             visibility = View.GONE; background = rr(0x99000000.toInt(), dp(12)); setPadding(dp(16), dp(10), dp(16), dp(10))
@@ -205,7 +209,6 @@ class PhonePlayerActivity : Activity() {
             }
             addView(LinearLayout(this@PhonePlayerActivity).apply {
                 addView(pillBtn("Audio", R.drawable.ic_audio) { openAudio() }.apply { (layoutParams as LinearLayout.LayoutParams).marginEnd = dp(10) })
-                addView(pillBtn("Quality", R.drawable.ic_quality) { openQuality() }.apply { (layoutParams as LinearLayout.LayoutParams).marginEnd = dp(10) })
                 addView(pillBtn("Guide", R.drawable.ic_guide) { goPhone(Intent(this@PhonePlayerActivity, PhoneAppActivity::class.java).putExtra("start", "guide")) })
             }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(14); bottomMargin = dp(16) })
             addView(upNextRow, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(20) })

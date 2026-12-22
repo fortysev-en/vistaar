@@ -25,6 +25,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -38,6 +39,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -81,9 +83,14 @@ fun LiveTvScreen(nav: NavHostController, source: Int) {
     }
 
     val ql = q.trim().lowercase()
-    val list = all.filter { (cat == 0 || it.cat == cat) && (ql.isEmpty() || it.name.lowercase().contains(ql)) }
-    val present = all.map { it.cat }.toSet()
-    val cats = listOf(0 to "All") + GENRES.entries.filter { it.key in present }.map { it.key to it.value }
+    // Catalog.scanning ticks several times a second while the Jio plan scan runs, each tick recomposing this
+    // whole screen -- without remember(), filtering/grouping hundreds of channels redid itself on every single
+    // tick, which is what made switching into (or sitting on) a scanning tab feel janky.
+    val list = remember(all, cat, ql) { all.filter { (cat == 0 || it.cat == cat) && (ql.isEmpty() || it.name.lowercase().contains(ql)) } }
+    val cats = remember(all) {
+        val present = all.map { it.cat }.toSet()
+        listOf(0 to "All") + GENRES.entries.filter { it.key in present }.map { it.key to it.value }
+    }
     val ctx = LocalContext.current
     fun play(c: Channel) {
         ctx.startActivity(
@@ -101,13 +108,24 @@ fun LiveTvScreen(nav: NavHostController, source: Int) {
     Scaffold(
         containerColor = N.bg,
         bottomBar = {
-            VBottomNav(when (source) { 1 -> NavTab.JioTv; 2 -> NavTab.MyPlaylist; else -> NavTab.LiveTv }) { nav.navigateTab(it.route) }
+            VBottomNav(when (source) { 1 -> NavTab.JioTv; 2 -> null; else -> NavTab.LiveTv }) { nav.navigateTab(it.route) }
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             Column(Modifier.statusBarsPadding().padding(horizontal = 20.dp, vertical = 12.dp)) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(when (source) { 1 -> "Jio TV"; 2 -> Custom.name; else -> "Live TV" }, fontSize = 28.sp, fontWeight = FontWeight.SemiBold, color = N.textPrimary)
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    // My Playlist isn't a tab -- it's opened from a Home card -- so unlike the tabs it gets an
+                    // explicit way back instead of relying on the system back gesture alone.
+                    if (source == 2) {
+                        IconButton(onClick = { nav.popBackStack() }, modifier = Modifier.size(32.dp)) {
+                            Icon(painterResource(com.vistaar.tv.R.drawable.ic_left), "Back", tint = N.textPrimary)
+                        }
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    Text(
+                        when (source) { 1 -> "Jio TV"; 2 -> Custom.name; else -> "Live TV" },
+                        fontSize = 28.sp, fontWeight = FontWeight.SemiBold, color = N.textPrimary, modifier = Modifier.weight(1f),
+                    )
                     if (source == 2) {
                         Box(
                             Modifier.clip(RoundedCornerShape(16.dp)).background(N.surface2).clickable { showPlaylistDialog = true }
