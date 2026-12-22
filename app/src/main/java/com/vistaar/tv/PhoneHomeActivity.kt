@@ -92,7 +92,7 @@ class PhoneHomeActivity : Activity() {
         val live = ptxt("LIVE", 11, N.TEXT, 700).apply { setPadding(dp(8), dp(2), dp(8), dp(2)); background = rr(N.LIVE, dp(6)) }
         val playBtn = tapCircle(46, picon(R.drawable.ic_play, 18, N.INK)).apply { background = rr(N.ACCENT, dp(23)); setOnClickListener { play(c, pool) } }
         return FrameLayout(this).apply {
-            clipRound(dp(22)); isClickable = true; setOnClickListener { play(c, pool) }; ripple()
+            clipRound(dp(22)); isClickable = true; setOnClickListener { play(c, pool) }; ripple(); pressScale(0.97f)
             elevation = dp(10).toFloat()
             addView(art, FrameLayout.LayoutParams(-1, -1))
             addView(shade, FrameLayout.LayoutParams(-1, -1))
@@ -123,7 +123,7 @@ class PhoneHomeActivity : Activity() {
             layoutParams = LinearLayout.LayoutParams(-1, dp(112))
         }
         return LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; isClickable = true; setOnClickListener { play(c, pool) }; ripple()
+            orientation = LinearLayout.VERTICAL; isClickable = true; setOnClickListener { play(c, pool) }; ripple(); pressScale(0.97f)
             addView(art2)
             addView(ptxt(Catalog.label(c), 14, N.TEXT, 600).apply { maxLines = 1 }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(8) })
             addView(ptxt(langName(c.lang), 12, N.MUTED), LinearLayout.LayoutParams(-2, -2))

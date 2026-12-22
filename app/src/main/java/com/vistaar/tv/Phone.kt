@@ -39,6 +39,20 @@ internal fun View.ripple() {
     foreground = androidx.core.content.ContextCompat.getDrawable(context, tv.resourceId)
 }
 
+/** A light press-down scale, layered under the ripple -- a button that only reacts on release (the ripple)
+ * reads as laggy; shrinking slightly the instant a finger lands makes the whole app feel like it's actually
+ * responding to touch. Returns false so the normal click/ripple handling underneath is untouched. */
+internal fun View.pressScale(down: Float = 0.92f) {
+    setOnTouchListener { v, e ->
+        when (e.actionMasked) {
+            android.view.MotionEvent.ACTION_DOWN -> v.animate().scaleX(down).scaleY(down).setDuration(100).setInterpolator(EASE_OUT).start()
+            android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL ->
+                v.animate().scaleX(1f).scaleY(1f).setDuration(150).setInterpolator(EASE_OUT).start()
+        }
+        false
+    }
+}
+
 /** A round touch target with a ripple and centered content, the phone equivalent of the TV's focusSkin() rings. */
 internal fun Context.tapCircle(sizeDp: Int, content: View): FrameLayout = FrameLayout(this).apply {
     isClickable = true; isFocusable = true; background = rr(0, dp(sizeDp / 2))
@@ -46,6 +60,7 @@ internal fun Context.tapCircle(sizeDp: Int, content: View): FrameLayout = FrameL
     foreground = androidx.core.content.ContextCompat.getDrawable(this@tapCircle, tv.resourceId)
     addView(content, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
     layoutParams = LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp))
+    pressScale()
 }
 
 /** Channel monogram: the real logo if it loads, else a flat colour tile with the channel's initials -- same idea as
@@ -85,6 +100,7 @@ internal fun Activity.phoneBottomNav(active: Class<out Activity>): LinearLayout 
             addView(badge, LinearLayout.LayoutParams(-2, -2))
             addView(ptxt(label, 12, col, if (on) 600 else 500), LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(4) })
             layoutParams = LinearLayout.LayoutParams(0, -1, 1f)
+            pressScale(0.9f)
             setOnClickListener {
                 if (cls == null) Toast.makeText(this@phoneBottomNav, "$label is coming soon", Toast.LENGTH_SHORT).show()
                 else if (cls != this@phoneBottomNav::class.java) { goPhone(Intent(this@phoneBottomNav, cls).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)); finish() }
