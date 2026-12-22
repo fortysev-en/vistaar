@@ -133,7 +133,7 @@ fun HomeScreen(nav: NavHostController) {
                     HeroCard(c, heroPool, autoplayMuted = i == heroSnappedIndex) { ch, p -> play(ch, p) }
                 }
             }
-            Section(title = "Continue watching", action = "See all", onAction = { nav.navigate("live") }) {
+            Section(title = "Continue watching") {
                 Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     recents.forEach { ContinueCard(it, recents) { c, p -> play(c, p) } }
                 }
@@ -233,11 +233,13 @@ private fun HomeHeader(onSearch: () -> Unit, onSettings: () -> Unit) {
 }
 
 @Composable
-private fun Section(title: String, action: String, onAction: () -> Unit, content: @Composable () -> Unit) {
+private fun Section(title: String, action: String? = null, onAction: (() -> Unit)? = null, content: @Composable () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(title, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = N.textPrimary)
-            Text(action, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = N.accent, modifier = Modifier.clickable { onAction() })
+            if (action != null && onAction != null) {
+                Text(action, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = N.accent, modifier = Modifier.clickable { onAction() })
+            }
         }
         content()
     }
