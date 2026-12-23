@@ -34,25 +34,16 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.navigation.NavGraph.Companion.findStartDestination
-import androidx.navigation.NavHostController
 import com.vistaar.tv.R
 import com.vistaar.tv.ui.theme.N
 
-/** Tab switch via a bottom-nav tap: single-top, restores each tab's saved scroll/state instead of rebuilding it
- * from scratch, and never grows the back stack -- the whole reason bottom-nav tabs felt like they lagged. */
-fun NavHostController.navigateTab(route: String) {
-    // A non-tab screen (My Playlist) is pushed on top of a tab rather than swapped in like a sibling, so it sits
-    // in the back stack with no saved state of its own -- the popUpTo+restoreState dance below silently no-ops
-    // for it (there's nothing to restore). Popping straight back to the tab if it's already on the stack handles
-    // that case directly; only a genuine sibling-tab switch falls through to the save/restore logic.
-    if (popBackStack(route, inclusive = false)) return
-    navigate(route) {
-        popUpTo(graph.findStartDestination().id) { saveState = true }
-        launchSingleTop = true
-        restoreState = true
-    }
-}
+/** Replaces real Navigation-Compose destinations for the 5 bottom-nav tabs and for My Playlist: switching tabs
+ * used to tear the current screen's composition down and rebuild the new one from scratch -- refiltering hundreds
+ * of channels, recreating every AndroidView-backed logo, rebuilding the hero carousel's ExoPlayers -- which is
+ * what read as laggy no matter how the back stack itself was managed. [go] takes the same route strings the tabs
+ * and My Playlist card always used ("home", "live", "jio", "guide", "favorites", "myplaylist"); [back] undoes a
+ * My Playlist push, the only screen reached by drilling in rather than by a tab. */
+class PhoneNav(val go: (String) -> Unit, val back: () -> Unit)
 
 /** VBottomNav (ANDROID_GUIDE.md section 2/5): 80dp bar, 56x30 pill indicator at accent@18% on the selected tab,
  * label 12/600 selected vs 12/500 unselected, icon 22dp, inactive color textTertiary. 5 tabs, not the design's 4:

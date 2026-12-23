@@ -46,7 +46,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.navigation.NavHostController
 import com.vistaar.tv.Catalog
 import com.vistaar.tv.Channel
 import com.vistaar.tv.Custom
@@ -56,8 +55,8 @@ import com.vistaar.tv.GENRES
 import com.vistaar.tv.PhoneLogo
 import com.vistaar.tv.PhonePlayerActivity
 import com.vistaar.tv.ui.components.NavTab
+import com.vistaar.tv.ui.components.PhoneNav
 import com.vistaar.tv.ui.components.VBottomNav
-import com.vistaar.tv.ui.components.navigateTab
 import com.vistaar.tv.ui.components.pressScale
 import com.vistaar.tv.ui.components.shimmer
 import com.vistaar.tv.ui.theme.N
@@ -71,7 +70,7 @@ private fun sourcePool(source: Int): List<Channel> = when (source) { 1 -> Catalo
  * design (the old View screen led with the channel name; this leads with what's playing). Jio TV and My
  * Playlist are the same screen with a different source, exactly like the View-based PhoneLiveTvActivity it replaces. */
 @Composable
-fun LiveTvScreen(nav: NavHostController, source: Int) {
+fun LiveTvScreen(nav: PhoneNav, source: Int) {
     var all by remember(source) { mutableStateOf(sourcePool(source)) }
     var showPlaylistDialog by remember { mutableStateOf(false) }
     var cat by remember(source) { mutableStateOf(0) }
@@ -110,7 +109,7 @@ fun LiveTvScreen(nav: NavHostController, source: Int) {
     Scaffold(
         containerColor = N.bg,
         bottomBar = {
-            VBottomNav(when (source) { 1 -> NavTab.JioTv; 2 -> null; else -> NavTab.LiveTv }) { nav.navigateTab(it.route) }
+            VBottomNav(when (source) { 1 -> NavTab.JioTv; 2 -> null; else -> NavTab.LiveTv }) { nav.go(it.route) }
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
@@ -119,7 +118,7 @@ fun LiveTvScreen(nav: NavHostController, source: Int) {
                     // My Playlist isn't a tab -- it's opened from a Home card -- so unlike the tabs it gets an
                     // explicit way back instead of relying on the system back gesture alone.
                     if (source == 2) {
-                        IconButton(onClick = { nav.popBackStack() }, modifier = Modifier.size(32.dp)) {
+                        IconButton(onClick = { nav.back() }, modifier = Modifier.size(32.dp)) {
                             Icon(painterResource(com.vistaar.tv.R.drawable.ic_left), "Back", tint = N.textPrimary)
                         }
                         Spacer(Modifier.width(8.dp))

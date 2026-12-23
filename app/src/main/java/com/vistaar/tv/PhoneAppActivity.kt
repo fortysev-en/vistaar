@@ -4,17 +4,20 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.navigation.NavHostController
-import androidx.navigation.compose.NavHost
-import androidx.navigation.compose.composable
-import androidx.navigation.compose.rememberNavController
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.zIndex
+import com.vistaar.tv.ui.components.NavTab
+import com.vistaar.tv.ui.components.PhoneNav
 import com.vistaar.tv.ui.screens.FavoritesScreen
 import com.vistaar.tv.ui.screens.GuideScreen
 import com.vistaar.tv.ui.screens.HomeScreen
@@ -33,28 +36,47 @@ class PhoneAppActivity : ComponentActivity() {
         setContent {
             VistaarTheme {
                 Surface(modifier = Modifier.fillMaxSize(), color = N.bg) {
-                    VistaarNavHost(rememberNavController(), start)
+                    VistaarNavHost(start)
                 }
             }
         }
     }
 }
 
+/** Every bottom-nav tab is composed once and kept alive for the life of the app, all five stacked full-size in
+ * the same Box; switching tabs only flips which one is opaque and on top (a draw-phase-only change) instead of
+ * a Navigation-Compose destination swap tearing the old screen's whole composition down and relaying out the new
+ * one from scratch on every tap (see PhoneNav's doc for why that lagged -- and why giving the inactive ones a
+ * literal zero size turned out no faster: Compose still has to re-measure a whole screen's worth of layout nodes
+ * every time its constraints jump between 0 and full-screen, same as a fresh layout). An inactive tab keeps its
+ * last real layout and is simply invisible and un-hit-tested underneath. My Playlist sits on top the same way,
+ * since it's a drill-in from a Home card rather than a sibling tab. */
 @Composable
-fun VistaarNavHost(nav: NavHostController, start: String = "home") {
-    // Bottom-nav tabs are siblings, not a forward/back push -- even a 120ms crossfade keeps both screens alive
-    // and compositing (including their AndroidView-backed logos/art) for the whole transition, which is what
-    // still read as laggy. Real apps don't animate sibling bottom-tab switches at all, so neither does this one.
-    NavHost(
-        navController = nav, startDestination = start, modifier = Modifier.fillMaxSize().background(N.bg),
-        enterTransition = { EnterTransition.None }, exitTransition = { ExitTransition.None },
-        popEnterTransition = { EnterTransition.None }, popExitTransition = { ExitTransition.None },
-    ) {
-        composable("home") { HomeScreen(nav) }
-        composable("live") { LiveTvScreen(nav, source = 0) }
-        composable("jio") { LiveTvScreen(nav, source = 1) }
-        composable("myplaylist") { LiveTvScreen(nav, source = 2) }
-        composable("guide") { GuideScreen(nav) }
-        composable("favorites") { FavoritesScreen(nav) }
+fun VistaarNavHost(start: String = "home") {
+    var tab by remember { mutableStateOf(NavTab.entries.firstOrNull { it.route == start } ?: NavTab.Home) }
+    var myPlaylist by remember { mutableStateOf(false) }
+    val nav = remember {
+        PhoneNav(
+            go = { route ->
+                if (route == "myplaylist") myPlaylist = true
+                else { myPlaylist = false; NavTab.entries.firstOrNull { it.route == route }?.let { tab = it } }
+            },
+            back = { myPlaylist = false },
+        )
+    }
+    Box(Modifier.fillMaxSize().background(N.bg)) {
+        NavTab.entries.forEach { t ->
+            val active = t == tab && !myPlaylist
+            Box(Modifier.fillMaxSize().graphicsLayer { alpha = if (active) 1f else 0f }.zIndex(if (active) 1f else 0f)) {
+                when (t) {
+                    NavTab.Home -> HomeScreen(nav, active)
+                    NavTab.LiveTv -> LiveTvScreen(nav, source = 0)
+                    NavTab.JioTv -> LiveTvScreen(nav, source = 1)
+                    NavTab.Guide -> GuideScreen(nav)
+                    NavTab.Favorites -> FavoritesScreen(nav)
+                }
+            }
+        }
+        if (myPlaylist) Box(Modifier.fillMaxSize().zIndex(2f)) { LiveTvScreen(nav, source = 2) }
     }
 }

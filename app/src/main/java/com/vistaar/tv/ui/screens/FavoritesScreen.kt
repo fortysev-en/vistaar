@@ -48,7 +48,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.zIndex
-import androidx.navigation.NavHostController
 import kotlin.math.roundToInt
 import com.vistaar.tv.ArtView
 import com.vistaar.tv.Catalog
@@ -57,8 +56,8 @@ import com.vistaar.tv.Epg
 import com.vistaar.tv.PhoneLogo
 import com.vistaar.tv.PhonePlayerActivity
 import com.vistaar.tv.ui.components.NavTab
+import com.vistaar.tv.ui.components.PhoneNav
 import com.vistaar.tv.ui.components.VBottomNav
-import com.vistaar.tv.ui.components.navigateTab
 import com.vistaar.tv.ui.components.pressScale
 import com.vistaar.tv.ui.theme.N
 
@@ -67,7 +66,7 @@ import com.vistaar.tv.ui.theme.N
  * TV/web's own Move already writes to. */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-fun FavoritesScreen(nav: NavHostController) {
+fun FavoritesScreen(nav: PhoneNav) {
     var favs by remember { mutableStateOf(Catalog.favourites()) }
     var editing by remember { mutableStateOf(false) }
     val ctx = LocalContext.current
@@ -96,7 +95,7 @@ fun FavoritesScreen(nav: NavHostController) {
 
     Scaffold(
         containerColor = N.bg,
-        bottomBar = { VBottomNav(NavTab.Favorites) { nav.navigateTab(it.route) } },
+        bottomBar = { VBottomNav(NavTab.Favorites) { nav.go(it.route) } },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             Row(
@@ -133,7 +132,7 @@ fun FavoritesScreen(nav: NavHostController) {
                     )
                     Box(
                         Modifier.padding(top = 20.dp).height(48.dp).clip(RoundedCornerShape(16.dp))
-                            .background(N.primaryButtonFill).clickable { nav.navigate("live") }.padding(horizontal = 22.dp),
+                            .background(N.primaryButtonFill).clickable { nav.go("live") }.padding(horizontal = 22.dp),
                         contentAlignment = Alignment.Center,
                     ) { Text("Browse Live TV", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = N.primaryButtonText) }
                 }

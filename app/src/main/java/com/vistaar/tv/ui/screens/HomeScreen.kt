@@ -61,7 +61,6 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.media3.common.C
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
-import androidx.navigation.NavHostController
 import com.vistaar.tv.ArtView
 import com.vistaar.tv.BrandMark
 import com.vistaar.tv.Catalog
@@ -73,8 +72,8 @@ import com.vistaar.tv.R
 import com.vistaar.tv.Streams
 import com.vistaar.tv.langName
 import com.vistaar.tv.ui.components.NavTab
+import com.vistaar.tv.ui.components.PhoneNav
 import com.vistaar.tv.ui.components.VBottomNav
-import com.vistaar.tv.ui.components.navigateTab
 import com.vistaar.tv.ui.components.pressScale
 import com.vistaar.tv.ui.theme.N
 
@@ -83,7 +82,7 @@ import com.vistaar.tv.ui.theme.N
  * already has) rather than redrawing them in Compose. */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-fun HomeScreen(nav: NavHostController) {
+fun HomeScreen(nav: PhoneNav, active: Boolean) {
     val ctx = LocalContext.current
     var pool by remember { mutableStateOf(Catalog.playableChannels().ifEmpty { Catalog.freeChannels() }) }
     var recents by remember { mutableStateOf(Catalog.recents()) }
@@ -106,8 +105,8 @@ fun HomeScreen(nav: NavHostController) {
 
     Scaffold(
         containerColor = N.bg,
-        topBar = { HomeHeader(onSearch = { nav.navigate("live") }, onSettings = { ctx.startActivity(android.content.Intent(ctx, PhoneSettingsActivity::class.java)) }) },
-        bottomBar = { VBottomNav(NavTab.Home) { nav.navigateTab(it.route) } },
+        topBar = { HomeHeader(onSearch = { nav.go("live") }, onSettings = { ctx.startActivity(android.content.Intent(ctx, PhoneSettingsActivity::class.java)) }) },
+        bottomBar = { VBottomNav(NavTab.Home) { nav.go(it.route) } },
     ) { padding ->
         if (pool.isEmpty() && scanning) {
             Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
@@ -166,6 +165,22 @@ fun HomeScreen(nav: NavHostController) {
                     }.start()
                 }
             }
+            // Home now stays composed (and its hero players alive) even while another tab is showing -- see
+            // PhoneNav -- so without this they'd keep decoding and drawing in the background forever instead of
+            // just while the Home tab is the one actually on screen.
+            LaunchedEffect(active, heroWindowIds) {
+                if (active) {
+                    // stop() (not just pause()) while hidden, then prepare() again here: a plain pause/resume
+                    // left the decoder bound to a surface that had gone through an invisible stretch and came
+                    // back showing solid black, and separately would have had a live stream resume from its
+                    // stale paused position instead of catching back up to live. Re-preparing the same player
+                    // (its MediaSource survives stop()) re-binds a fresh decoder without re-resolving the stream.
+                    // Skipped for a player that has no media yet -- the window effect above is still resolving
+                    // it on a background thread, and calling prepare() before setMediaSource() is what made the
+                    // PlayerView paint an opaque black surface over the art immediately, before a real frame.
+                    heroPlayers.values.forEach { if (it.mediaItemCount > 0) it.prepare(); it.play() }
+                } else heroPlayers.values.forEach { it.stop() }
+            }
             val heroLifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
             DisposableEffect(heroLifecycleOwner) {
                 val observer = LifecycleEventObserver { _, event ->
@@ -194,12 +209,12 @@ fun HomeScreen(nav: NavHostController) {
                     recents.forEach { ContinueCard(it, recents) { c, p -> play(c, p) } }
                 }
             }
-            Section(title = "Your favorites", action = "Edit", onAction = { nav.navigate("favorites") }) {
+            Section(title = "Your favorites", action = "Edit", onAction = { nav.go("favorites") }) {
                 Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     favs.forEach { FavCircle(it, favs) { c, p -> play(c, p) } }
                 }
             }
-            MyPlaylistCard(Modifier.padding(horizontal = 20.dp)) { nav.navigate("myplaylist") }
+            MyPlaylistCard(Modifier.padding(horizontal = 20.dp)) { nav.go("myplaylist") }
             Spacer(Modifier.height(72.dp)) // room for the mini player docked above the bottom nav
         }
         recents.firstOrNull()?.let { np ->

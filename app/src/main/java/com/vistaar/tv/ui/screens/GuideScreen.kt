@@ -33,13 +33,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.navigation.NavHostController
 import com.vistaar.tv.ArtView
 import com.vistaar.tv.Catalog
 import com.vistaar.tv.Channel
@@ -48,15 +48,15 @@ import com.vistaar.tv.PhoneLogo
 import com.vistaar.tv.PhonePlayerActivity
 import com.vistaar.tv.Program
 import com.vistaar.tv.ui.components.NavTab
+import com.vistaar.tv.ui.components.PhoneNav
 import com.vistaar.tv.ui.components.VBottomNav
-import com.vistaar.tv.ui.components.navigateTab
 import com.vistaar.tv.ui.theme.N
 
 private const val LEFT_COL_DP = 70
 private const val ROW_DP = 64
 private const val PX_PER_MIN_DP = 3
 private const val TOTAL_MINUTES = 24 * 60
-private const val TICK_STEP_MIN = 30
+private const val TICK_STEP_MIN = 15
 
 private fun dayStartMillis(): Long = java.util.Calendar.getInstance().apply {
     set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0); set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
@@ -76,7 +76,7 @@ private fun xOfDp(t: Long): Int {
  * has no real multi-hour schedule to show; real Epg data spans a full day, so this uses the same full-day grid the
  * View-based Guide (PhoneGuideActivity) already shipped with, just restyled to the new tokens/components. */
 @Composable
-fun GuideScreen(nav: NavHostController) {
+fun GuideScreen(nav: PhoneNav) {
     var channels by remember { mutableStateOf(Catalog.playableChannels().ifEmpty { Catalog.freeChannels() }) }
     var sheetChannel by remember { mutableStateOf<Channel?>(null) }
     var sheetProgram by remember { mutableStateOf<Program?>(null) }
@@ -92,6 +92,10 @@ fun GuideScreen(nav: NavHostController) {
     val hState = rememberScrollState()
     val gridWidthDp = PX_PER_MIN_DP * TOTAL_MINUTES
     val density = androidx.compose.ui.platform.LocalDensity.current
+    // How wide the scrollable area actually is on screen, so each row can skip laying out programmes nowhere
+    // near it -- every row used to lay out its whole day regardless of scroll position, which is what made
+    // first opening Guide (and every big scroll) so much heavier than Live TV's equally long but lazy list.
+    var viewportPx by remember { mutableStateOf(0) }
 
     // Real EPG grids open centred on right now, not at the start of the day.
     androidx.compose.runtime.LaunchedEffect(Unit) {
@@ -101,7 +105,7 @@ fun GuideScreen(nav: NavHostController) {
 
     Scaffold(
         containerColor = N.bg,
-        bottomBar = { VBottomNav(NavTab.Guide) { nav.navigateTab(it.route) } },
+        bottomBar = { VBottomNav(NavTab.Guide) { nav.go(it.route) } },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 20.dp, vertical = 12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -119,7 +123,7 @@ fun GuideScreen(nav: NavHostController) {
                             (0..TOTAL_MINUTES step TICK_STEP_MIN).map { m ->
                                 val onHour = m % 60 == 0
                                 val t = dayStartMillis() + m * 60000L
-                                val label = java.text.SimpleDateFormat(if (onHour) "h a" else ":30", java.util.Locale.US).format(java.util.Date(t))
+                                val label = if (onHour) java.text.SimpleDateFormat("h a", java.util.Locale.US).format(java.util.Date(t)) else ":" + (m % 60).toString().padStart(2, '0')
                                 Triple(label, onHour, xOfDp(t))
                             }
                         }
@@ -142,11 +146,14 @@ fun GuideScreen(nav: NavHostController) {
                         }
                     }
                 }
-                Box(Modifier.horizontalScroll(hState).weight(1f)) {
+                Box(
+                    Modifier.horizontalScroll(hState).weight(1f)
+                        .onSizeChanged { viewportPx = it.width },
+                ) {
                     Box(Modifier.width(gridWidthDp.dp)) {
                         LazyColumn(state = vState) {
                             items(channels, key = { it.id }) { c ->
-                                GuideRow(c, gridWidthDp) { p -> sheetChannel = c; sheetProgram = p }
+                                GuideRow(c, gridWidthDp, hState, viewportPx) { p -> sheetChannel = c; sheetProgram = p }
                             }
                         }
                         val nowX = xOfDp(System.currentTimeMillis())
@@ -166,14 +173,20 @@ fun GuideScreen(nav: NavHostController) {
 }
 
 @Composable
-private fun GuideRow(c: Channel, gridWidthDp: Int, onPick: (Program) -> Unit) {
+private fun GuideRow(c: Channel, gridWidthDp: Int, hState: ScrollState, viewportPx: Int, onPick: (Program) -> Unit) {
     var programs by remember(c.id) { mutableStateOf<List<Program>>(emptyList()) }
     DisposableEffect(c.id) { Epg.load(c.id) { programs = it }; onDispose {} }
+    val density = androidx.compose.ui.platform.LocalDensity.current
 
     Box(Modifier.width(gridWidthDp.dp).height(ROW_DP.dp)) {
         val now = System.currentTimeMillis()
+        // One screen-width of buffer either side of what's actually visible, so a programme is already laid
+        // out just before a scroll brings it on screen instead of popping in at the edge.
+        val windowStart = with(density) { (hState.value - viewportPx).coerceAtLeast(0).toDp().value.toInt() }
+        val windowEnd = with(density) { (hState.value + 2 * viewportPx).toDp().value.toInt() }
         programs.forEach { p ->
             val x0 = xOfDp(p.start); val x1 = xOfDp(p.end)
+            if (x1 < windowStart || x0 > windowEnd) return@forEach
             // A real duration's own width, less a small gap so adjacent programmes never touch or overlap --
             // forcing every block up to a shared minimum (the previous behaviour) is what made short back-to-back
             // programmes bleed into each other.

@@ -321,7 +321,9 @@ class ArtView(c: Context, style: Int = 0) : View(c) {
         idx = n
         if (width > 0) crossTo(build())
     }
-    override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) { layer = build(); prevLayer = null; cross = 1f }
+    // A tab kept alive off-screen (see PhoneNav) collapses to 0x0 rather than being torn down, which a gradient
+    // sized off width/height can't build from -- nothing to draw at that size anyway, so just wait for a real one.
+    override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) { if (w <= 0 || h <= 0) return; layer = build(); prevLayer = null; cross = 1f }
 
     private fun crossTo(next: Layer) {
         prevLayer = layer; layer = next; cross = 0f
@@ -583,7 +585,10 @@ class Header(private val a: Activity, private val current: Class<*>) {
             }, { }, a.px(26), { getChildAt(it) })
             navTabs().forEach { (l, c) ->
                 val v = item(l, 0, c); names[v] = c.simpleName
-                v.setOnLongClickListener { mover.begin(a, indexOfChild(v)) }
+                v.setOnLongClickListener {
+                    if (!BuildConfig.IS_PLUS) { a.toastPill("Vistaar+ feature \u2014 get Vistaar+ to rearrange these", R.drawable.ic_lock); true }
+                    else mover.begin(a, indexOfChild(v))
+                }
                 v.setOnKeyListener { _, code, e -> mover.key(indexOfChild(v), code, e) }
                 addView(v, LinearLayout.LayoutParams(-2, a.px(52)).apply { marginStart = a.px(4) })
             }
