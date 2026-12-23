@@ -44,10 +44,17 @@ object Catalog {
     var scanning = false; private set
     var error: String? = null; private set
     var onChange: (() -> Unit)? = null
+    // The phone UI keeps every tab's screen composed at once (see PhoneNav), so more than one of them
+    // can be listening for a refresh at the same time -- a single onChange slot meant each new listener
+    // silently evicted the last, which is why some tabs stopped seeing scan progress after this stopped
+    // being a one-screen-at-a-time app.
+    private val listeners = LinkedHashSet<() -> Unit>()
+    fun listen(l: () -> Unit) { listeners.add(l) }
+    fun unlisten(l: () -> Unit) { listeners.remove(l) }
 
     private val favs = LinkedHashSet<Long>()
     private var pending = false
-    private val fire = Runnable { pending = false; onChange?.invoke() }
+    private val fire = Runnable { pending = false; onChange?.invoke(); listeners.forEach { it() } }
     /** Throttled, not debounced: during a scan results arrive constantly, and a debounce would never fire until the scan ended. */
     private var twinFor = -1
     private val twinIdx = HashMap<String, Long>()

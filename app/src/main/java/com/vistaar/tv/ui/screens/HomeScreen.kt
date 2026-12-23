@@ -94,8 +94,9 @@ fun HomeScreen(nav: PhoneNav, active: Boolean) {
             pool = Catalog.playableChannels().ifEmpty { Catalog.freeChannels() }
             recents = Catalog.recents(); favs = Catalog.favourites(); scanning = Catalog.scanning
         }
-        Catalog.onChange = { refresh() }; Catalog.start(false); refresh()
-        onDispose { Catalog.onChange = null }
+        val listener = { refresh() }
+        Catalog.listen(listener); Catalog.start(false); refresh()
+        onDispose { Catalog.unlisten(listener) }
     }
 
     fun play(c: Channel, playlist: List<Channel>) {

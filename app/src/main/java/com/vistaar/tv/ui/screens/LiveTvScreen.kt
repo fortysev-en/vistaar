@@ -79,8 +79,9 @@ fun LiveTvScreen(nav: PhoneNav, source: Int) {
 
     DisposableEffect(source) {
         fun refresh() { all = sourcePool(source); scanning = Catalog.scanning }
-        Catalog.onChange = { refresh() }; Catalog.start(false); refresh()
-        onDispose { Catalog.onChange = null }
+        val listener = { refresh() }
+        Catalog.listen(listener); Catalog.start(false); refresh()
+        onDispose { Catalog.unlisten(listener) }
     }
 
     val ql = q.trim().lowercase()
@@ -134,7 +135,7 @@ fun LiveTvScreen(nav: PhoneNav, source: Int) {
                         ) { Text(if (Custom.channels.isEmpty()) "Add playlist" else "Edit", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = N.textPrimary) }
                     } else {
                         Text(
-                            (if (scanning) "Checking\u2026 " else "") + "${all.size} channels",
+                            (if (scanning && source == 1) "Checking\u2026 " else "") + "${all.size} channels",
                             fontSize = 13.sp, color = N.textSecondary, modifier = Modifier.align(Alignment.CenterVertically),
                         )
                     }
@@ -196,7 +197,9 @@ fun LiveTvScreen(nav: PhoneNav, source: Int) {
                         }
                     } else {
                         Text(
-                            if (scanning) "Checking which channels your plan includes\u2026 (${Catalog.scanned}/${Catalog.all.size})"
+                            // scanning/Catalog.scanned track the Jio plan scan -- only source 1 (Jio TV) depends on it;
+                            // Free TV and My Playlist have their own, unrelated loading paths.
+                            if (scanning && source == 1) "Checking which channels your plan includes\u2026 (${Catalog.scanned}/${Catalog.all.size})"
                             else if (q.isNotEmpty()) "No channels match \u201c$q\u201d" else "No channels found for your plan and languages.",
                             fontSize = 15.sp, color = N.textSecondary, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                             modifier = Modifier.padding(horizontal = 32.dp),

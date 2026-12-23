@@ -85,8 +85,9 @@ fun FavoritesScreen(nav: PhoneNav) {
         // A drag reorders `favs` locally ahead of Catalog.saveFavOrder on drag end; a background refresh mid-drag
         // would otherwise yank the list out from under the user's finger.
         fun refresh() { if (draggingId == null) favs = Catalog.favourites() }
-        Catalog.onChange = { refresh() }; Catalog.start(false); refresh()
-        onDispose { Catalog.onChange = null }
+        val listener = { refresh() }
+        Catalog.listen(listener); Catalog.start(false); refresh()
+        onDispose { Catalog.unlisten(listener) }
     }
 
     fun play(c: Channel) {

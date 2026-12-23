@@ -84,8 +84,9 @@ fun GuideScreen(nav: PhoneNav) {
 
     DisposableEffect(Unit) {
         fun refresh() { channels = Catalog.playableChannels().ifEmpty { Catalog.freeChannels() } }
-        Catalog.onChange = { refresh() }; Catalog.start(false); refresh()
-        onDispose { Catalog.onChange = null }
+        val listener = { refresh() }
+        Catalog.listen(listener); Catalog.start(false); refresh()
+        onDispose { Catalog.unlisten(listener) }
     }
 
     val vState = remember { LazyListState() }
