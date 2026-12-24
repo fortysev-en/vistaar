@@ -9,7 +9,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -18,7 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -46,8 +45,7 @@ import com.vistaar.tv.ui.theme.N
  * My Playlist push, the only screen reached by drilling in rather than by a tab. */
 class PhoneNav(val go: (String) -> Unit, val back: () -> Unit)
 
-/** VBottomNav (ANDROID_GUIDE.md section 2/5): 80dp bar, 48dp circular glow at accent@18% behind the selected tab's
- * icon (matching the circular dock highlight in Vistaar+, the sibling app, rather than a rectangular pill),
+/** VBottomNav (ANDROID_GUIDE.md section 2/5): 80dp bar, 56x30 pill indicator at accent@18% on the selected tab,
  * label 12/600 selected vs 12/500 unselected, icon 22dp, inactive color textTertiary. 5 tabs, not the design's 4:
  * Jio TV keeps its own dedicated tab per an explicit, later product decision, reusing the same icon set as the
  * View-based nav it replaces. */
@@ -87,10 +85,14 @@ fun VBottomNav(current: NavTab?, onSelect: (NavTab) -> Unit) {
                     },
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Box(Modifier.size(48.dp).background(pillColor, CircleShape), contentAlignment = Alignment.Center) {
+                Row(
+                    Modifier.size(width = 56.dp, height = 30.dp)
+                        .background(pillColor, RoundedCornerShape(15.dp)),
+                    horizontalArrangement = Arrangement.Center,
+                ) {
                     Image(
                         painterResource(tab.iconRes), tab.label,
-                        Modifier.size(19.dp).graphicsLayer { scaleX = iconScale; scaleY = iconScale },
+                        Modifier.size(19.dp).align(Alignment.CenterVertically).graphicsLayer { scaleX = iconScale; scaleY = iconScale },
                         colorFilter = ColorFilter.tint(tint),
                     )
                 }
