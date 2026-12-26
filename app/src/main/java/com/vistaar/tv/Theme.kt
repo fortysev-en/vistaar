@@ -361,14 +361,18 @@ class LogoBox(private val ctx: Context, size: Int, radius: Int, fill: Int = 0xFF
     private val ini = ctx.txt("", size / 3, N.TEXT, 700).apply { gravity = Gravity.CENTER }
     /** Small gold crown in the corner for premium channels. */
     private val crown = ImageView(ctx).apply { setImageResource(R.drawable.ic_crown); setColorFilter(0xFFF5B83D.toInt()); visibility = View.GONE }
+    /** Small lock in the other corner for channels Jio confirmed aren't part of this plan. */
+    private val lock = ImageView(ctx).apply { setImageResource(R.drawable.ic_lock); setColorFilter(0xFFB0B4BD.toInt()); visibility = View.GONE }
     init {
         background = rr(fill, ctx.px(radius))
         addView(ini, LayoutParams(-1, -1)); addView(img, LayoutParams(-1, -1))
         val c = ctx.px((size / 3).coerceIn(16, 32))
         addView(crown, LayoutParams(c, c, Gravity.TOP or Gravity.END).apply { setMargins(0, ctx.px(2), ctx.px(2), 0) })
+        addView(lock, LayoutParams(c, c, Gravity.BOTTOM or Gravity.END).apply { setMargins(0, 0, ctx.px(2), ctx.px(2)) })
     }
     fun bind(ch: Channel) {
         crown.visibility = if (ch.premium) View.VISIBLE else View.GONE
+        lock.visibility = if (Catalog.isNoPlan(ch.id)) View.VISIBLE else View.GONE
         ini.text = ch.name.split(' ').filter { it.isNotEmpty() }.take(2).joinToString("") { it.first().uppercase() }
         ini.visibility = View.VISIBLE
         Images.load(img, ch.logo) { shown -> if (shown) ini.visibility = View.GONE }
@@ -585,10 +589,7 @@ class Header(private val a: Activity, private val current: Class<*>) {
             }, { }, a.px(26), { getChildAt(it) })
             navTabs().forEach { (l, c) ->
                 val v = item(l, 0, c); names[v] = c.simpleName
-                v.setOnLongClickListener {
-                    if (!BuildConfig.IS_PLUS) { a.toastPill("Vistaar+ feature \u2014 get Vistaar+ to rearrange these", R.drawable.ic_lock); true }
-                    else mover.begin(a, indexOfChild(v))
-                }
+                v.setOnLongClickListener { mover.begin(a, indexOfChild(v)) }
                 v.setOnKeyListener { _, code, e -> mover.key(indexOfChild(v), code, e) }
                 addView(v, LinearLayout.LayoutParams(-2, a.px(52)).apply { marginStart = a.px(4) })
             }

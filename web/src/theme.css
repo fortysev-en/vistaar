@@ -11,6 +11,11 @@ html,body{margin:0;width:1920px;height:1080px;overflow:hidden;background:var(--b
    animating opacity+transform on a full 1920x1080 layer -- on top of a heavy screen's own DOM build -- can turn
    a 220ms settle into a multi-second stall there. Cut it to instant on Tizen specifically; Android and webOS keep it. */
 .tizen .screen{animation:none}
+/* DRM-protected video goes black (decodes fine, audio plays, no picture) when the video element or any ancestor
+   with a stacking context carries a CSS transform -- a documented condition for secure/hardware video paths
+   (e.g. Widevine) on embedded TV browsers. The player screen's own root div is .player's <video> parent, and
+   .screen's mount animation above puts a transform on exactly that div, so it must never animate. */
+.screen.player{animation:none}
 .ic{display:inline-flex;align-items:center;justify-content:center;flex:none}.ic svg{display:block}
 .mono{font-family:"Roboto Mono",Consolas,monospace}
 .hide{display:none!important}

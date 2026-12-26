@@ -130,6 +130,16 @@ export function dialog(title: string, message: string, cancelLabel: string, okLa
   setRoot(dialogEl); setFocus(cancel)
 }
 
+/** Modal with a single dismiss button -- for information with nothing to confirm (e.g. an update notice). */
+export function infoDialog(title: string, message: string, okLabel = 'Got it') {
+  closeDialog()
+  dialogReturn = focused()
+  const ok = h('div', { class: 'btn', f: true, onclick: () => closeDialog() }, okLabel)
+  dialogEl = h('div', { class: 'dlg-bg' }, h('div', { class: 'dlg' }, h('h3', null, title), h('p', null, message), h('div', { class: 'bs' }, ok)))
+  document.getElementById('app')!.appendChild(dialogEl)
+  setRoot(dialogEl); setFocus(ok)
+}
+
 /** A short list of choices over the screen (the hold-OK menu of a favourite). Back closes it. */
 export function menu(head: HTMLElement, options: Array<{ label: string; bad?: boolean; act: () => void }>) {
   closeDialog()

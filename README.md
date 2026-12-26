@@ -6,7 +6,7 @@
 
 **Jio TV and free live channels on your TV, built for the remote.**
 
-[![Version](https://img.shields.io/badge/version-0.5-5aa9ff?style=flat-square)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.5.2-5aa9ff?style=flat-square)](CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue?style=flat-square)](LICENSE)
 [![Android TV](https://img.shields.io/badge/Android%20TV-6.0%2B-3ddc84?style=flat-square&logo=android&logoColor=white)](#android-tv--google-tv)
 [![LG webOS](https://img.shields.io/badge/LG%20webOS-5%2B%20beta-a50034?style=flat-square)](#lg-webos-beta)
@@ -20,22 +20,24 @@ Vistaar is an **unofficial, independent client**. You can use the free channels 
 
 ## Download
 
-| TV | Download (v0.5) |
+| TV | Download (v0.5.2) |
 |---|---|
-| **Android TV / Google TV** | **[Vistaar-0.5-debug.apk](https://github.com/fortysev-en/vistaar/raw/v0.5/releases/Vistaar-0.5-debug.apk)** |
-| **LG webOS** (Windows installer) | **[Vistaar-webOS-Installer-0.5.0.zip](https://github.com/fortysev-en/vistaar/raw/v0.5/releases/Vistaar-webOS-Installer-0.5.0.zip)** |
-| **LG webOS** (app only) | [Vistaar-webOS-0.5.0.ipk](https://github.com/fortysev-en/vistaar/raw/v0.5/releases/Vistaar-webOS-0.5.0.ipk) |
-| **Samsung Tizen** | **[Vistaar-Tizen-0.5.0-unsigned.wgt](https://github.com/fortysev-en/vistaar/raw/v0.5/releases/Vistaar-Tizen-0.5.0-unsigned.wgt)** |
+| **Android TV / Google TV** | **[Vistaar-0.5.2-debug.apk](https://github.com/fortysev-en/vistaar/raw/v0.5.2/releases/Vistaar-0.5.2-debug.apk)** |
+| **LG webOS** (Windows installer) | **[Vistaar-webOS-Installer-0.5.2.zip](https://github.com/fortysev-en/vistaar/raw/v0.5.2/releases/Vistaar-webOS-Installer-0.5.2.zip)** |
+| **LG webOS** (app only) | [Vistaar-webOS-0.5.2.ipk](https://github.com/fortysev-en/vistaar/raw/v0.5.2/releases/Vistaar-webOS-0.5.2.ipk) |
+| **Samsung Tizen** | **[Vistaar-Tizen-0.5.2-unsigned.wgt](https://github.com/fortysev-en/vistaar/raw/v0.5.2/releases/Vistaar-Tizen-0.5.2-unsigned.wgt)** |
+
+The app itself checks for newer releases from Settings, About now (no need to re-download from here each time).
 
 <details>
 <summary>SHA-256 checksums</summary>
 
 | File | SHA-256 |
 |---|---|
-| `Vistaar-0.5-debug.apk` | `5252B8F8F2E4BF2A01E046A5C03527D57ECCDCE45A860C4B7EE7565C9C2F211F` |
-| `Vistaar-webOS-Installer-0.5.0.zip` | `DEE11FA27DF5F6EB135610A4C549D6BD8A9B31030F426101915C90C56C17AA9E` |
-| `Vistaar-webOS-0.5.0.ipk` | `5E0DDF4C6E897D4CB97A091399F3DA41F826C46EA421551FA94A102FD62137AC` |
-| `Vistaar-Tizen-0.5.0-unsigned.wgt` | `89999786933B3CB07C5B26872CA236A7A33730EBC98DA9FAF7D666CEE4FEB827` |
+| `Vistaar-0.5.2-debug.apk` | `1A0F74329420F5E416F267BC64D551C83FFC8A337AE0CAB4963CCDA6C4A03996` |
+| `Vistaar-webOS-Installer-0.5.2.zip` | `AB25DD984C4C342F5A7FFF193E63CD98C9C14DDB417A8012E87E04EBA5CA920D` |
+| `Vistaar-webOS-0.5.2.ipk` | `81AF1662D84925075A2E4A81309986C466A608EB981C5CB6C77A24F269770F26` |
+| `Vistaar-Tizen-0.5.2-unsigned.wgt` | `EC1733755A1ADE91833260ED7A07A0225E399C88478D3B0E012AA639DE48D53D` |
 
 </details>
 
@@ -47,7 +49,7 @@ Vistaar is an **unofficial, independent client**. You can use the free channels 
 2. Open it and choose **Install**. Allow *install unknown apps* if asked.
 3. Open **Vistaar** from the app list.
 
-From a computer: turn on network debugging on the TV, then run `adb connect <TV-IP>:5555` and `adb install -r Vistaar-0.5-debug.apk`. Installing over an older version keeps your sign-in and favourites. The APK is signed with the Android debug key and is not a Play Store build.
+From a computer: turn on network debugging on the TV, then run `adb connect <TV-IP>:5555` and `adb install -r Vistaar-0.5.2-debug.apk`. Installing over an older version keeps your sign-in and favourites. The APK is signed with the Android debug key and is not a Play Store build.
 
 ### LG webOS (beta)
 
@@ -70,6 +72,8 @@ For 2020 TVs and newer. You only need an **Android phone**, no computer.
 5. Open **Vistaar** from the TV's app list. Keep Developer mode on, or the app is removed.
 
 Apps2Samsung is a separate project, not made or checked by Vistaar. Jio's encrypted channels are untested on Tizen. More detail: **[docs/tizen-install.md](docs/tizen-install.md)**.
+
+**Channels stuck on "Loading"?** This has turned out to be the TV's Wi-Fi/ISP DNS on some networks (confirmed with Airtel, on both Tizen and webOS), not the app: on the TV, go to **Settings → General → Network → [your Wi-Fi] → IP Settings** and set the DNS manually to **8.8.8.8** / **8.8.4.4** (Google) or **1.1.1.1** (Cloudflare) instead of leaving it on your router's default.
 
 ## Features
 

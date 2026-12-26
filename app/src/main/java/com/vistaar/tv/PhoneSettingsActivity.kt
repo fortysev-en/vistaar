@@ -71,12 +71,12 @@ class PhoneSettingsActivity : Activity() {
 
     private fun checkUpdate() {
         updateState = "Checking\u2026"; render()
-        Updater.check(this) { r, e ->
+        Updater.check(this, os = "android-phone") { r, e ->
             updateState = if (e != null) "Couldn't check" else if (r == null) "You're up to date" else "Version ${r.version} available"
             render()
-            // The TV's Updater.show() renders a TV-styled dialog; safer on a phone to just point at the release
-            // page and let the user download it in their own browser.
-            if (r != null) Toast.makeText(this, "Open GitHub to download v${r.version}", Toast.LENGTH_LONG).show()
+            // The TV's Updater.show() renders a TV-styled dialog; safer on a phone to just open the APK's own
+            // download URL and let the user's own browser/download manager handle it.
+            if (r != null) { if (r.apk.isNotEmpty()) openLink(r.apk) else Toast.makeText(this, "This release has no download URL set.", Toast.LENGTH_LONG).show() }
         }
     }
 
@@ -102,11 +102,12 @@ class PhoneSettingsActivity : Activity() {
         rows.addView(sectionLabel("About"), LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = dp(8) })
         rows.addView(toggleRow("Debug mode", "Turn on only if asked, while reporting an issue", Store.debugMode) { Store.debugMode = !Store.debugMode })
         rows.addView(row("App version", value = info?.let { "${it.versionName} (${it.versionCode})" } ?: ""))
-        rows.addView(row("Check for updates", "Looks for a newer Vistaar on GitHub", updateState) { checkUpdate() })
+        rows.addView(row("Check for updates", "Looks for a newer Vistaar", updateState) { checkUpdate() })
         rows.addView(row("Disclaimer", "What Vistaar is and is not") { goPhone(Intent(this, DisclaimerActivity::class.java).putExtra("view", true)) })
         rows.addView(row("GitHub", "Source code and releases", "fortysev-en/vistaar") { openLink("https://github.com/fortysev-en/vistaar") })
         rows.addView(row("Documentation", "Guides and how it works", "fortyseven.dev/projects/vistaar") { openLink("https://fortyseven.dev/projects/vistaar") })
         rows.addView(row("Device", value = "${Build.MANUFACTURER} ${Build.MODEL}"))
+        rows.addView(row("Device ID", "Share this if you report an issue -- it stays the same for this phone", Store.supportCode))
         if (jio) {
             rows.addView(row("Channels on your plan", value = "${Catalog.playableChannels().size} of ${Catalog.all.size}"))
         }

@@ -2,12 +2,24 @@ import type { Channel } from './types'
 
 /** Port of Free.kt's parser: iptv-org style M3U -> channels + categories (most populated first). */
 
-const MASK = (1n << 64n) - 1n
-/** FNV-1a 64 over UTF-16 units, as in the Android app, so a channel keeps its id across playlist refreshes. */
-function fnv(s: string): bigint {
-  let h = 0xcbf29ce484222325n
-  for (let i = 0; i < s.length; i++) { h ^= BigInt(s.charCodeAt(i)); h = (h * 0x100000001b3n) & MASK }
-  return h
+/** FNV-1a 64 over UTF-16 units, as in the Android app, so a channel keeps its id across playlist refreshes.
+ * Done as 32-bit hi/lo halves (not native `bigint`) because some real Tizen TVs (5.0, Chromium 63) predate
+ * BigInt (Chromium 67+) -- a `123n` literal is a SyntaxError there, not something a runtime polyfill can fix. */
+function fnvIdHex(s: string): string {
+  let hi = 0xcbf29ce4, lo = 0x84222325
+  const P_HI = 0x100, P_LO = 0x1b3 // FNV prime 0x100000001b3 = P_HI*2^32 + P_LO
+  for (let i = 0; i < s.length; i++) {
+    lo = (lo ^ s.charCodeAt(i)) >>> 0
+    const productLo64 = lo * P_LO // exact in a double: lo < 2^32, P_LO small
+    const newLo = productLo64 >>> 0
+    const carry = Math.floor(productLo64 / 4294967296)
+    hi = (hi * P_LO + lo * P_HI + carry) >>> 0
+    lo = newLo
+  }
+  // >> 1n on the 64-bit value, then hex, matching the old bigint.toString(16)
+  const shiftedLo = ((lo >>> 1) | ((hi & 1) << 31)) >>> 0
+  const shiftedHi = hi >>> 1
+  return shiftedHi === 0 ? shiftedLo.toString(16) : shiftedHi.toString(16) + shiftedLo.toString(16).padStart(8, '0')
 }
 
 const attr = (line: string, k: string) => {
@@ -44,7 +56,7 @@ export function parseM3u(text: string, idPrefix = 'f'): Parsed | null {
     const q = parseInt((QUALITY.exec(name) || [])[1] || '0', 10) || 0
     name = name.replace(QUALITY, '').trim()
     if (!name) continue
-    const id = idPrefix + (fnv(attr(i, 'tvg-id') + '|' + name) >> 1n).toString(16)
+    const id = idPrefix + fnvIdHex(attr(i, 'tvg-id') + '|' + name)
     if (seen.has(id)) continue
     seen.add(id)
     const cat = attr(i, 'group-title').split(';')[0].trim() || 'General'

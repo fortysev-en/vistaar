@@ -15,8 +15,23 @@ function randomId(): string {
   return Array.from(a, (b) => ('0' + b.toString(16)).slice(-2)).join('')
 }
 
+/** Short, remote-readable code (e.g. "K3F9-QX2L") -- distinct from [Store.deviceId], which is Jio's own device
+ * identifier. This one is purely for support: shown in Settings > About, and attached to every diagnostic log, so
+ * a report can be matched back to one TV without needing session ids that change on every launch. */
+function randomSupportCode(): string {
+  const a = new Uint8Array(5) // 40 bits -> fits in 8 base-36 digits
+  try { ((window as any).crypto || (window as any).msCrypto).getRandomValues(a) }
+  catch { for (let i = 0; i < a.length; i++) a[i] = Math.floor(Math.random() * 256) } // no crypto on this device
+  let n = 0
+  for (const b of a) n = n * 256 + b
+  const s = n.toString(36).toUpperCase().padStart(8, '0')
+  return s.slice(0, 4) + '-' + s.slice(4)
+}
+
 export const Store = {
   get deviceId(): string { let d = get('deviceId'); if (!d) { d = randomId(); set('deviceId', d) } return d },
+  /** See [randomSupportCode]. */
+  get supportCode(): string { let d = get('supportCode'); if (!d) { d = randomSupportCode(); set('supportCode', d) } return d },
   get sso() { return get('sso') }, get auth() { return get('auth') }, get lb() { return get('lb') }, get refresh() { return get('refresh') },
   get uniqueId() { return get('uniqueId') }, get subscriberId() { return get('subscriberId') }, get uid() { return get('uid') },
   /** [refresh] is stored only when Jio sends a new one. */
@@ -26,11 +41,11 @@ export const Store = {
   set freeOnly(v: boolean) { if (v) set('freeOnly', '1'); else del('freeOnly') },
   /**
    * Ships diagnostic logs to the developer; off unless the user turns it on in Settings while reporting an issue.
-   * Auto-expires 24h after being turned on, so a user who forgets to turn it back off doesn't ship logs forever.
+   * Auto-expires 4h after being turned on, so a user who forgets to turn it back off doesn't ship logs forever.
    */
   get debugMode() {
     if (get('debugMode') !== '1') return false
-    if (Date.now() - Number(get('debugModeAt') || 0) < 24 * 3600_000) return true
+    if (Date.now() - Number(get('debugModeAt') || 0) < 4 * 3600_000) return true
     del('debugMode'); del('debugModeAt')
     return false
   },

@@ -21,7 +21,7 @@ Vistaar for webOS is not in the LG Content Store, so it is installed through LG'
 
 ## 2. On the computer
 
-1. Download **`Vistaar-webOS-Installer-0.4.0.zip`** and unzip it anywhere. Nothing is installed on your computer.
+1. Download **`Vistaar-webOS-Installer-0.5.2.zip`** and unzip it anywhere. Nothing is installed on your computer.
 2. Double-click **`Install Vistaar.bat`**.
 3. Type the TV's **IP address** and the **passphrase** when asked. Wait for **"Done!"**.
 
@@ -68,6 +68,7 @@ These are the facts from LG's documentation and forum:
 | "Device limit reached" when signing in | Choose **Log out other devices and sign in** on that screen. |
 | A message about DRM | A few Jio channels use protected streaming that this version does not support yet. |
 | No picture after signing in | Tell the developer your TV model and the webOS version from **About This TV**. |
+| Channels stuck on "Loading" | Confirmed on Airtel Wi-Fi: set the TV's DNS to 8.8.8.8 / 8.8.4.4 (Google) or 1.1.1.1 (Cloudflare) in Network settings instead of your router's default. |
 
 ## Reporting a problem
 
@@ -83,7 +84,7 @@ Send the developer your TV model, the webOS version, what you did and what you s
    ```bash
    ares-setup-device --add mytv --info "{'host':'192.168.1.50','port':'9922','username':'prisoner'}"
    ares-novacom --device mytv --getkey          # asks for the passphrase
-   ares-install --device mytv com.vistaar.tv.webos_0.4.0_all.ipk
+   ares-install --device mytv com.vistaar.tv.webos_0.5.2_all.ipk
    ares-launch --device mytv com.vistaar.tv.webos
    ```
 

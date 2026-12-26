@@ -6,12 +6,12 @@ import { clear, h, icon, fortySevenMark } from '../dom'
 import { focusFirst, setFocus } from '../nav/focus'
 import type { Action } from '../nav/keys'
 import { Platform } from '../platform'
-import { runDiagnostics } from '../remotelog'
 import { Store } from '../store'
 import { LANGUAGES } from '../types'
 import { VERSION } from '../version'
 import { Custom } from '../custom'
-import { App, navTabs, startTab, dialog, exitDialog, type Screen } from './app'
+import { App, navTabs, startTab, dialog, exitDialog, infoDialog, type Screen } from './app'
+import { checkUpdate as checkForUpdate } from '../update'
 import { fmtTime, iosSwitch } from './widgets'
 
 /** Settings: Library, Account, About. Every row does something real. Port of SettingsActivity. */
@@ -28,7 +28,7 @@ function genreSummary(): string {
 export function settingsScreen(p?: { cat?: number }): Screen {
   const jio = Store.loggedIn
   let current = p && p.cat ? p.cat : 0
-  let updateState = '', signOutState = '', signingOut = false, diagState = ''
+  let updateState = '', signOutState = '', signingOut = false
   let debugModeWas = Store.debugMode
 
   const checked = () => { const t = Number(Store.str('okAt') || 0); return t ? new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) + ', ' + fmtTime(t) : 'never' }
@@ -38,10 +38,9 @@ export function settingsScreen(p?: { cat?: number }): Screen {
   async function checkUpdate() {
     updateState = 'Checking…'; render()
     try {
-      const r = await fetch('https://api.github.com/repos/fortysev-en/vistaar/releases/latest')
-      const j = await r.json(); const tag = String(j.tag_name || '').replace(/^v/, '')
-      const newer = (a: string, b: string) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0) } return false }
-      updateState = !tag ? 'Couldn’t check' : newer(tag, VERSION) ? `Version ${tag} available (reinstall the app)` : 'You’re up to date'
+      const rel = await checkForUpdate()
+      updateState = rel ? `Version ${rel.versionName} available` : 'You’re up to date'
+      if (rel) infoDialog(`Version ${rel.versionName} is available`, rel.notes || 'Reinstall the app to get it.')
     } catch { updateState = 'Couldn’t check' }
     render()
   }
@@ -71,13 +70,13 @@ export function settingsScreen(p?: { cat?: number }): Screen {
     ] },
     { label: 'About', icon: 'info', intro: 'Share these details if something isn’t working.', rows: () => [
       { label: 'Debug mode', desc: 'Turn on only if asked, while reporting an issue: sends diagnostic logs so it can be looked into remotely', toggle: Store.debugMode, togglePrev: debugModeWas, act: () => { debugModeWas = Store.debugMode; Store.debugMode = !Store.debugMode; render() } },
-      { label: 'Run diagnostics', desc: 'If channels won’t play, send this device’s status so it can be checked remotely', value: diagState, act: () => { diagState = 'Sending…'; render(); runDiagnostics().then((r) => { diagState = r.startsWith('failed') ? r : 'Sent · ref ' + r; render() }) } },
       { label: 'App version', value: VERSION, kind: 'info' },
-      { label: 'Check for updates', desc: 'Looks for a newer Vistaar on GitHub', value: updateState, act: () => checkUpdate() },
+      { label: 'Check for updates', desc: 'Looks for a newer Vistaar release', value: updateState, act: () => checkUpdate() },
       { label: 'Disclaimer', desc: 'What Vistaar is, and is not', act: () => App.go('disclaimer', { view: true }) },
       { label: 'GitHub', desc: 'Source code and releases', value: 'github.com/fortysev-en/vistaar', kind: 'info' },
       { label: 'Documentation', desc: 'Guides and how it works', value: 'fortyseven.dev/projects/vistaar', kind: 'info' },
       { label: 'Device', value: Platform.name + ' · Chromium ' + Platform.chromium, kind: 'info' },
+      { label: 'Device ID', desc: 'Share this if you report an issue -- it stays the same for this TV', value: Store.supportCode, kind: 'info' },
     ].concat(jio ? [{ label: 'Channels on your plan', value: Catalog.playableChannels().length + ' of ' + Catalog.all.length, kind: 'info' }, { label: 'Plan last checked', value: checked(), kind: 'info' }] : []) as Row[] },
   ]
 

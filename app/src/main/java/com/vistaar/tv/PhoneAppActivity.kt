@@ -4,6 +4,8 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -67,7 +69,15 @@ fun VistaarNavHost(start: String = "home") {
     Box(Modifier.fillMaxSize().background(N.bg)) {
         NavTab.entries.forEach { t ->
             val active = t == tab && !myPlaylist
-            Box(Modifier.fillMaxSize().graphicsLayer { alpha = if (active) 1f else 0f }.zIndex(if (active) 1f else 0f)) {
+            // Draw-phase-only crossfade + a touch of scale (same reasoning as the alpha toggle above: no
+            // relayout, so it stays smooth) instead of an instant cut between tabs.
+            val alpha by animateFloatAsState(if (active) 1f else 0f, tween(180), label = "tabAlpha")
+            val scale by animateFloatAsState(if (active) 1f else 0.98f, tween(180), label = "tabScale")
+            Box(
+                Modifier.fillMaxSize()
+                    .graphicsLayer { this.alpha = alpha; scaleX = scale; scaleY = scale }
+                    .zIndex(if (active) 1f else 0f),
+            ) {
                 when (t) {
                     NavTab.Home -> HomeScreen(nav, active)
                     NavTab.LiveTv -> LiveTvScreen(nav, source = 0)

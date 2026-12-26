@@ -51,6 +51,20 @@ function tizenPlatformMajor(): number {
   } catch { return 0 }
 }
 
+/** Tizen has no synchronous model/manufacturer lookup (unlike webOS's `webOSSystem.deviceInfo`), so this is
+ * fetched once in the background and cached -- a log sent before it resolves just says "unknown". */
+let tizenBuildCache: { model: string; os: string } | null = null
+function fetchTizenBuild() {
+  if (tizenBuildCache) return
+  tizenBuildCache = { model: 'unknown', os: '' }
+  try {
+    const t = (window as any).tizen
+    t.systeminfo.getPropertyValue('BUILD', (b: any) => {
+      tizenBuildCache = { model: [b.manufacturer, b.model].filter(Boolean).join(' ') || 'unknown', os: b.buildVersion || '' }
+    }, () => { /* not available on this model */ })
+  } catch { /* not available on this model */ }
+}
+
 function b64ToBuf(b64: string): ArrayBuffer {
   const bin = atob(b64); const buf = new Uint8Array(bin.length)
   for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i)
@@ -93,6 +107,24 @@ export const Platform = {
   /** Chromium major version, e.g. 68 on webOS 5. */
   get chromium(): number { return parseInt((/Chrome\/(\d+)/.exec(navigator.userAgent) || [])[1] || '0', 10) },
   get hasService(): boolean { return typeof (window as any).PalmServiceBridge === 'function' },
+  /** TV make/model, for the diagnostic log. Best effort: not every model exposes this. */
+  get model(): string {
+    try {
+      const w = window as any
+      if (w.webOSSystem && w.webOSSystem.deviceInfo) return JSON.parse(w.webOSSystem.deviceInfo).modelName || 'unknown'
+    } catch { /* not available on this model */ }
+    if (this.isTizen) { fetchTizenBuild(); return (tizenBuildCache as { model: string }).model }
+    return 'unknown'
+  },
+  /** TV OS/firmware version, for the diagnostic log. Best effort: not every model exposes this. */
+  get osVersion(): string {
+    try {
+      const w = window as any
+      if (w.webOSSystem && w.webOSSystem.deviceInfo) return JSON.parse(w.webOSSystem.deviceInfo).version || ''
+    } catch { /* not available on this model */ }
+    if (this.isTizen) { fetchTizenBuild(); return (tizenBuildCache as { os: string }).os }
+    return ''
+  },
   /** Whether a native, non-webview relay (for requests Jio's servers refuse from any browser) is available at all. */
   get canRelay(): boolean { return this.hasService || this.isTizen },
 
@@ -131,14 +163,24 @@ export const Platform = {
     return Promise.reject(new Error('no relay available'))
   },
 
-  /** Call the helper JS service packaged with the app. */
+  /** Call the helper JS service packaged with the app. Confirmed live: when the service isn't running, the Luna
+   *  bus still calls back (with {returnValue:false, errorText:"...is not running"}) instead of erroring the call
+   *  itself -- rejecting on that here, instead of resolving with it, is what lets relay()'s cloudRelay fallback
+   *  (and any other caller's .catch) actually see this as the failure it is. */
   luna(method: string, params: unknown, timeoutMs = 20000): Promise<any> {
     return new Promise((resolve, reject) => {
       const B = (window as any).PalmServiceBridge
       if (!B) return reject(new Error('no service bridge'))
       const bridge = new B()
       const t = setTimeout(() => reject(new Error('service call timed out')), timeoutMs)
-      bridge.onservicecallback = (msg: string) => { clearTimeout(t); try { resolve(JSON.parse(msg)) } catch (e) { reject(e) } }
+      bridge.onservicecallback = (msg: string) => {
+        clearTimeout(t)
+        try {
+          const res = JSON.parse(msg)
+          if (!res.returnValue) reject(new Error(res.errorText || 'service call failed'))
+          else resolve(res)
+        } catch (e) { reject(e) }
+      }
       bridge.call(SERVICE + method, JSON.stringify(params))
     })
   },

@@ -94,3 +94,37 @@ export function createLicenseRelayPlugin(deps: LicenseRelayDeps) {
     return new deps.AbortableOperation(promise, () => Promise.resolve())
   }
 }
+
+/**
+ * A manifest-only relay fallback: when the browser's own XHR fails to even fetch the manifest (the status-0
+ * "network error" webOS/Tizen are both known to throw intermittently -- see the diagnostic probe in
+ * playback.ts), one retry through the native relay gets the same bytes the way the license already does.
+ * Segments can't use this: the relay service buffers and base64-encodes the whole response in memory over a
+ * JSON bridge, so it caps payloads at 64KB (webos service.js / tizen service/index.js) -- fine for a manifest,
+ * hopeless for a multi-hundred-KB video segment. The manifest's own URL is kept as `uri`/`originalUri` (not the
+ * relay scheme's), so Shaka still resolves the MPD's relative BaseURLs against the real CDN host.
+ */
+export const RELAY_FETCH_SCHEME = 'vistaarfetch'
+const RELAY_FETCH_PREFIX = RELAY_FETCH_SCHEME + '://relay/'
+
+export function toRelayFetchUrl(realUrl: string): string { return RELAY_FETCH_PREFIX + encodeURIComponent(realUrl) }
+
+export interface FetchRelayDeps {
+  relay: (url: string) => Promise<RelayResult>
+  b64ToBuf: (b64: string) => ArrayBuffer
+  AbortableOperation: new (promise: Promise<unknown>, onAbort: () => Promise<void>) => unknown
+}
+
+/** A shaka.extern.SchemePlugin for RELAY_FETCH_SCHEME registered above. */
+export function createFetchRelayPlugin(deps: FetchRelayDeps) {
+  return (uri: string) => {
+    const realUrl = decodeURIComponent(uri.slice(RELAY_FETCH_PREFIX.length))
+    const promise = deps.relay(realUrl).then((res) => {
+      if (!res.returnValue || res.status < 200 || res.status > 299 || !res.base64) {
+        throw new Error('relay fetch HTTP ' + (res.status || res.errorText))
+      }
+      return { data: deps.b64ToBuf(res.base64), headers: {}, uri: realUrl, originalUri: realUrl, status: res.status }
+    })
+    return new deps.AbortableOperation(promise, () => Promise.resolve())
+  }
+}

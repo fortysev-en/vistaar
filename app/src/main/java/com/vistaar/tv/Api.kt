@@ -127,6 +127,8 @@ object Api {
     internal fun refreshRejected(code: Int) = code in 400..499 && code != 408 && code != 429
     /** True for a stream lookup that failed because the access token is no longer accepted. */
     internal fun authFailed(message: String?) = message?.startsWith("Playback HTTP 419") == true
+    /** True for a stream lookup Jio rejected because the account's plan doesn't include this channel (code 3012). */
+    internal fun noEligiblePlan(message: String?) = message?.contains("\"code\":3012") == true
 
     /**
      * Device limit reached: logs the account out of every device (the JioTV app's own "log out other devices" step) using the
@@ -338,6 +340,14 @@ object Store {
     val deviceId: String get() = s("deviceId").ifEmpty {
         java.util.UUID.randomUUID().toString().replace("-", "").take(16).also { sp.edit().putString("deviceId", it).apply() }
     }
+    /** Short, remote-readable code (e.g. "K3F9-QX2L") for support -- distinct from [deviceId], which is Jio's own
+     * device identifier. Shown in Settings > About and attached to every diagnostic log, so a report can be
+     * matched back to one TV without needing session ids that change on every launch. */
+    val supportCode: String get() = s("supportCode").ifEmpty {
+        val n = java.security.SecureRandom().nextLong().and(0xFFFFFFFFFFL) // 40 bits -> fits in 8 base-36 digits
+        val code = n.toString(36).uppercase().padStart(8, '0')
+        (code.take(4) + "-" + code.drop(4)).also { sp.edit().putString("supportCode", it).apply() }
+    }
     val sso get() = s("sso"); val auth get() = s("auth"); val lb get() = s("lb"); val refresh get() = s("refresh")
     /** [refresh] is stored only when Jio sends a new one. */
     fun setAuth(a: String, refresh: String = "") { sp.edit().putString("auth", a).apply(); if (refresh.isNotEmpty()) sp.edit().putString("refresh", refresh).apply() }
@@ -347,12 +357,12 @@ object Store {
     var freeOnly: Boolean get() = sp.getBoolean("freeOnly", false); set(v) { sp.edit().putBoolean("freeOnly", v).apply() }
     /**
      * Ships diagnostic logs to the developer; off unless the user turns it on in Settings while reporting an issue.
-     * Auto-expires 24h after being turned on, so a user who forgets to turn it back off doesn't ship logs forever.
+     * Auto-expires 4h after being turned on, so a user who forgets to turn it back off doesn't ship logs forever.
      */
     var debugMode: Boolean
         get() {
             if (!sp.getBoolean("debugMode", false)) return false
-            if (System.currentTimeMillis() - sp.getLong("debugModeAt", 0) < 24 * 3600_000L) return true
+            if (System.currentTimeMillis() - sp.getLong("debugModeAt", 0) < 4 * 3600_000L) return true
             sp.edit().putBoolean("debugMode", false).remove("debugModeAt").apply()
             return false
         }

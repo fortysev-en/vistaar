@@ -92,11 +92,12 @@ class SettingsActivity : Activity() {
             Cat("About", R.drawable.ic_info, "Share these details if something isn’t working.") { listOfNotNull(
                 Row("Debug mode", "Turn on only if asked, while reporting an issue: sends diagnostic logs so it can be looked into remotely", "", 1, toggle = Store.debugMode, togglePrev = debugModeWas) { debugModeWas = Store.debugMode; Store.debugMode = !Store.debugMode; render() },
                 Row("App version", "", "${info.versionName} (${info.versionCode})", 2),
-                Row("Check for updates", "Looks for a newer Vistaar on GitHub", updateState, 1) { checkUpdate() },
+                Row("Check for updates", "Looks for a newer Vistaar", updateState, 1) { checkUpdate() },
                 Row("Disclaimer", "What Vistaar is and is not", "", 1) { startActivity(Intent(this, DisclaimerActivity::class.java).putExtra("view", true)) },
                 Row("GitHub", "Source code and releases", "fortysev-en/vistaar", 1) { openLink("https://github.com/fortysev-en/vistaar") },
                 Row("Documentation", "Guides and how it works", "fortyseven.dev/projects/vistaar", 1) { openLink("https://fortyseven.dev/projects/vistaar") },
                 Row("Device", "", "${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE}", 2),
+                Row("Device ID", "Share this if you report an issue -- it stays the same for this TV", Store.supportCode, 2),
                 if (jio) Row("Channels on your plan", "", "${Catalog.playableChannels().size} of ${Catalog.all.size}", 2) else null,
                 if (jio) Row("Plan last checked", "", checked(), 2) else null) }
         )

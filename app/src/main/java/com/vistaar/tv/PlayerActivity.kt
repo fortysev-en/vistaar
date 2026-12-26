@@ -694,6 +694,10 @@ class PlayerActivity : Activity() {
             player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setPreferredAudioLanguages(*prefer.toTypedArray()).build()
         }
         hideError(); lastId = ch.id; program = null; upcoming = null; replay = null
+        if (Catalog.isNoPlan(ch.id)) {
+            showError("No eligible plan", "${ch.name} isn't included in your current Jio plan. Recharge or upgrade your Jio subscription, then use Settings > Refresh channels.")
+            return
+        }
         tuneAt = System.currentTimeMillis()
         if (audit) { ui.removeCallbacks(auditNext); ui.postDelayed(auditNext, 8_000) }
         showLoading()

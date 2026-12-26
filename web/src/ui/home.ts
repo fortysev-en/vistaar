@@ -3,10 +3,11 @@ import { clear, h, icon } from '../dom'
 import { focused, focusFirst, setFocus } from '../nav/focus'
 import { Store } from '../store'
 import type { Channel } from '../types'
-import { App, makeHeader, type Screen } from './app'
+import { App, infoDialog, makeHeader, type Screen } from './app'
 import { artBg, card, favToast, fmtTime, langName, liveBadge, logoBox, logoTile, pop, progressBar } from './widgets'
 import { Free } from '../free'
 import { buildRows } from '../homerows'
+import { autoCheckUpdate } from '../update'
 
 /** Home: a hero for what you watched last, then rows (recent, favourites, categories). Port of HomeActivity. */
 const RECENT = -1, FAVS = -2 // stable row keys for the focus-restore below; category rows use their genre id instead
@@ -120,6 +121,7 @@ export function homeScreen(p?: { focusId?: string | number; focusRow?: number })
     el,
     mount() {
       Catalog.onChange = render; Catalog.start(false); render()
+      autoCheckUpdate((rel) => infoDialog(`Version ${rel.versionName} is available`, rel.notes || 'Reinstall the app to get it.'))
       // the channel may also sit in "Recently watched" (it was just played), so look in its own row first or that
       // would always win just by being searched first
       const target = p && p.focusId != null

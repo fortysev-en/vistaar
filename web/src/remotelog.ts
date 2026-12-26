@@ -6,7 +6,7 @@ import { VERSION } from './version'
  * Ships diagnostic lines to Supabase when the user has turned on Debug mode in Settings, so a reported issue can be
  * investigated without needing physical access to the TV. Off by default; ships nothing otherwise.
  */
-const REST_URL = 'https://oqqvqxdrhuaiyldqmlii.supabase.co/rest/v1/drm_logs'
+const REST_URL = 'https://oqqvqxdrhuaiyldqmlii.supabase.co/rest/v1/app_logs'
 const ANON_KEY = 'sb_publishable_id0B76Ldi9Gs5oMLjRO1Xg_tzYCUG5p'
 
 let sessionId = ''
@@ -15,16 +15,20 @@ function session(): string {
   return sessionId
 }
 
+function postLog(tag: string, event: string, message: string) {
+  fetch(REST_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', apikey: ANON_KEY, Authorization: 'Bearer ' + ANON_KEY, Prefer: 'return=minimal' },
+    body: JSON.stringify({
+      device_id: Store.supportCode, session: session(), platform: Platform.name, model: Platform.model, os_version: Platform.osVersion,
+      app_version: VERSION, signed_in: Store.loggedIn, tag, event, message,
+    }),
+  }).catch(() => {})
+}
+
 export function remoteLog(tag: string, event: string, detail: string) {
   if (!Store.debugMode) return
-  try {
-    const full = JSON.stringify({ msg: detail, platform: Platform.name, chromium: Platform.chromium, app: VERSION, signedIn: Store.loggedIn })
-    fetch(REST_URL, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', apikey: ANON_KEY, Authorization: 'Bearer ' + ANON_KEY, Prefer: 'return=minimal' },
-      body: JSON.stringify({ session: session(), channel: tag, event, detail: full }),
-    }).catch(() => {})
-  } catch { /* best effort: a log call must never break the app */ }
+  try { postLog(tag, event, detail) } catch { /* best effort: a log call must never break the app */ }
 }
 
 /** Pulls a few safe, serializable fields out of a dash.js event (its `error`/`session` objects aren't always JSON-safe). */
@@ -46,37 +50,6 @@ export function safeDetail(e: any): string {
  */
 export function isBenignPlayInterrupted(msg: string): boolean {
   return /interrupted by a (new load request|call to pause)/i.test(msg)
-}
-
-/**
- * One-shot, user-triggered health check for the native relay service (webOS's Luna service / Tizen's loopback Web
- * Service) that license/manifest requests depend on -- the thing that was silently "not running" on every webOS
- * session we could pull logs for. Ships unconditionally (unlike remoteLog, it doesn't wait for Debug mode) since
- * it only runs when the user taps Settings > Run Diagnostics, so a user who can't easily get us real device logs
- * (no devmode, can't SSH in) can still report one back. Returns a short reference the user can quote, or a
- * 'failed: ...' string if even sending the report didn't work.
- */
-export async function runDiagnostics(): Promise<string> {
-  const report: Record<string, unknown> = {
-    platform: Platform.name, chromium: Platform.chromium, ua: navigator.userAgent,
-    hasService: Platform.hasService, isTizen: Platform.isTizen, app: VERSION, signedIn: Store.loggedIn,
-  }
-  try {
-    // A disallowed host makes the relay answer instantly with 'host not allowed' if it's alive, with no real
-    // network call -- the same signal `ping` gives on webOS, but also works on Tizen, which has no ping method.
-    report.probe = Platform.hasService ? await Platform.luna('ping', {}, 6000)
-      : Platform.isTizen ? await Platform.relay('fetchBytes', { url: 'https://example.com' }, 6000)
-        : 'no relay on this platform'
-  } catch (e) { report.probeError = String((e as Error).message || e) }
-  const ref = session()
-  try {
-    await fetch(REST_URL, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', apikey: ANON_KEY, Authorization: 'Bearer ' + ANON_KEY, Prefer: 'return=minimal' },
-      body: JSON.stringify({ session: ref, channel: 'diag', event: 'diagnostic_report', detail: JSON.stringify(report) }),
-    })
-  } catch (e) { return 'failed: ' + String((e as Error).message || e) }
-  return ref
 }
 
 /** Ships an uncaught error or rejection app-wide. Call once at startup. */

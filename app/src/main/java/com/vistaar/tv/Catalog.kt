@@ -40,6 +40,9 @@ object Catalog {
 
     var all: List<Channel> = emptyList(); private set
     val playable = HashSet<Long>()
+    /** Channels Jio confirmed (on both the blank probe and the real-programme retry) are not part of this plan;
+     *  shown rather than hidden, so the viewer sees why and can recharge instead of wondering where the channel went. */
+    val noPlan = HashSet<Long>()
     var scanned = 0; private set
     var scanning = false; private set
     var error: String? = null; private set
@@ -69,10 +72,12 @@ object Catalog {
 
     private fun changed() { if (!pending) { pending = true; main.postDelayed(fire, 700) } }
 
-    /** Channels the plan includes, limited to the languages chosen on first run (none chosen = all). */
-    fun playableChannels() = all.filter { it.id in playable && visible(it) }
+    /** Channels the plan includes, plus ones it confirmed are excluded (shown locked, not hidden), limited to the
+     *  languages chosen on first run (none chosen = all). */
+    fun playableChannels() = all.filter { (it.id in playable || it.id in noPlan) && visible(it) }
     fun visible(c: Channel): Boolean { val l = Store.langs; return l.isEmpty() || c.lang !in LANGUAGES || c.lang in l }
     fun isFav(id: Long) = id in favs
+    fun isNoPlan(id: Long) = id in noPlan
 
     // These four mirror the same pattern: a pref string parsed on every call (isBad()/label() etc. run on every row
     // render and every player error-retry), reparsed only when the backing pref string actually changed instead.
@@ -187,8 +192,8 @@ object Catalog {
     }
 
     fun reset() {
-        gen++; all = emptyList(); playable.clear(); scanning = false; scanned = 0; error = null
-        Store.prefs.edit().remove("ok").remove("okAt").remove("chlist").apply()
+        gen++; all = emptyList(); playable.clear(); noPlan.clear(); scanning = false; scanned = 0; error = null
+        Store.prefs.edit().remove("ok").remove("noPlan").remove("okAt").remove("chlist").apply()
     }
 
     /** The channel list as last downloaded, kept so the next launch can show it before the network answers. */
@@ -214,12 +219,13 @@ object Catalog {
         if (!Store.loggedIn) { changed(); return } // free-only mode: nothing to check against a Jio plan
         if (!force && (scanning || all.isNotEmpty())) { changed(); return }
         val g = ++gen
-        scanning = true; error = null; scanned = 0; playable.clear(); if (force) all = emptyList()
+        scanning = true; error = null; scanned = 0; playable.clear(); noPlan.clear(); if (force) all = emptyList()
         // Show the last known list at once (favourites, Home, Guide) while the network refresh runs; a rescan replaces it.
         val saved = if (force) emptyList() else loadSaved()
         val savedOk = Store.prefs.getString("ok", "")!!.split(",").mapNotNull { it.toLongOrNull() }
+        val savedNoPlan = Store.prefs.getString("noPlan", "")!!.split(",").mapNotNull { it.toLongOrNull() }
         val seeded = saved.isNotEmpty() && savedOk.isNotEmpty()
-        if (seeded) { all = saved; playable.addAll(savedOk) }
+        if (seeded) { all = saved; playable.addAll(savedOk); noPlan.addAll(savedNoPlan) }
         changed()
         Thread {
             try {
@@ -248,12 +254,14 @@ object Catalog {
                 if (g != gen) return@post
                 scanning = false
                 playable.addAll(Store.prefs.getString("ok", "")!!.split(",").mapNotNull { it.toLongOrNull() })
+                noPlan.addAll(Store.prefs.getString("noPlan", "")!!.split(",").mapNotNull { it.toLongOrNull() })
                 changed()
             }
         }
         c.forEach { ch ->
             pool.execute {
                 if (halted.get()) return@execute
+                var reason: String? = null
                 val ok = try { Api.streamUrl(ch, null); true } catch (e: Exception) {
                     if (Api.authFailed(e.message)) { halt(); return@execute }
                     // Most channels now only answer with a real programme id -- Jio's "no eligible plan" (code 3012) on the
@@ -261,19 +269,21 @@ object Catalog {
                     // every bouquet (Star, Sony, Colors, Discovery...) as long as programId is 0, and the retry below with
                     // the real current programme id succeeds for them. A genuinely unsubscribed channel still gets excluded,
                     // since Jio's entitlement check runs again on the retry too.
-                    val again = try { Api.streamUrl(ch, Api.nowPlaying(ch.id)); true } catch (r: Exception) { if (Api.authFailed(r.message)) { halt(); return@execute }; false }
+                    val again = try { Api.streamUrl(ch, Api.nowPlaying(ch.id)); true } catch (r: Exception) { if (Api.authFailed(r.message)) { halt(); return@execute }; reason = r.message; false }
                     if (!again) RemoteLog.d("not playable: ${ch.name} (${e.message?.take(60)})")
                     again
                 }
                 main.post {
                     if (g != gen || halted.get()) return@post
-                    if (ok) { playable.add(ch.id); found.add(ch.id) }
+                    if (ok) { playable.add(ch.id); found.add(ch.id); noPlan.remove(ch.id) }
+                    else if (Api.noEligiblePlan(reason)) noPlan.add(ch.id) else noPlan.remove(ch.id)
                     scanned++
                     if (++done == c.size) {
                         scanning = false
                         playable.retainAll(found) // drop channels the saved list had but the rescan refused
-                        RemoteLog.d("scan done: ${playable.size} of ${this.all.size} playable")
-                        Store.prefs.edit().putString("ok", playable.joinToString(",")).putLong("okAt", System.currentTimeMillis()).apply()
+                        RemoteLog.d("scan done: ${playable.size} of ${this.all.size} playable, ${noPlan.size} no-plan")
+                        Store.prefs.edit().putString("ok", playable.joinToString(",")).putString("noPlan", noPlan.joinToString(","))
+                            .putLong("okAt", System.currentTimeMillis()).apply()
                     }
                     changed()
                 }
