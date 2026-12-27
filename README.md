@@ -24,7 +24,7 @@ Vistaar is an **unofficial, independent client**. You can use the free channels 
 | TV / Phone | Download (v0.5.2) |
 |---|---|
 | **Android TV / Google TV** | **[Vistaar-0.5.2-debug.apk](https://github.com/fortysev-en/vistaar/raw/v0.5.2/releases/Vistaar-0.5.2-debug.apk)** |
-| **Android phone** | **[Vistaar-phone-0.5.2-debug.apk](https://github.com/fortysev-en/vistaar/raw/v0.5.2/releases/Vistaar-phone-0.5.2-debug.apk)** |
+| **Android phone** | **[Vistaar-phone-0.5.2-debug.apk](https://github.com/fortysev-en/vistaar/releases/download/v0.5.2/Vistaar-phone-0.5.2-debug.apk)** |
 | **LG webOS** (Windows installer) | **[Vistaar-webOS-Installer-0.5.2.zip](https://github.com/fortysev-en/vistaar/raw/v0.5.2/releases/Vistaar-webOS-Installer-0.5.2.zip)** |
 | **LG webOS** (app only) | [Vistaar-webOS-0.5.2.ipk](https://github.com/fortysev-en/vistaar/raw/v0.5.2/releases/Vistaar-webOS-0.5.2.ipk) |
 | **Samsung Tizen** | **[Vistaar-Tizen-0.5.2-unsigned.wgt](https://github.com/fortysev-en/vistaar/raw/v0.5.2/releases/Vistaar-Tizen-0.5.2-unsigned.wgt)** |
