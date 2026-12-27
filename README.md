@@ -9,6 +9,7 @@
 [![Version](https://img.shields.io/badge/version-0.5.2-5aa9ff?style=flat-square)](CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue?style=flat-square)](LICENSE)
 [![Android TV](https://img.shields.io/badge/Android%20TV-6.0%2B-3ddc84?style=flat-square&logo=android&logoColor=white)](#android-tv--google-tv)
+[![Android phone](https://img.shields.io/badge/Android%20phone-8.0%2B-3ddc84?style=flat-square&logo=android&logoColor=white)](#android-phone)
 [![LG webOS](https://img.shields.io/badge/LG%20webOS-5%2B%20beta-a50034?style=flat-square)](#lg-webos-beta)
 [![Samsung Tizen](https://img.shields.io/badge/Samsung%20Tizen-5.5%2B%20experimental-1428a0?style=flat-square&logo=samsung&logoColor=white)](#samsung-tizen-experimental)
 
@@ -20,9 +21,10 @@ Vistaar is an **unofficial, independent client**. You can use the free channels 
 
 ## Download
 
-| TV | Download (v0.5.2) |
+| TV / Phone | Download (v0.5.2) |
 |---|---|
 | **Android TV / Google TV** | **[Vistaar-0.5.2-debug.apk](https://github.com/fortysev-en/vistaar/raw/v0.5.2/releases/Vistaar-0.5.2-debug.apk)** |
+| **Android phone** | **[Vistaar-phone-0.5.2-debug.apk](https://github.com/fortysev-en/vistaar/raw/v0.5.2/releases/Vistaar-phone-0.5.2-debug.apk)** |
 | **LG webOS** (Windows installer) | **[Vistaar-webOS-Installer-0.5.2.zip](https://github.com/fortysev-en/vistaar/raw/v0.5.2/releases/Vistaar-webOS-Installer-0.5.2.zip)** |
 | **LG webOS** (app only) | [Vistaar-webOS-0.5.2.ipk](https://github.com/fortysev-en/vistaar/raw/v0.5.2/releases/Vistaar-webOS-0.5.2.ipk) |
 | **Samsung Tizen** | **[Vistaar-Tizen-0.5.2-unsigned.wgt](https://github.com/fortysev-en/vistaar/raw/v0.5.2/releases/Vistaar-Tizen-0.5.2-unsigned.wgt)** |
@@ -35,6 +37,7 @@ The app itself checks for newer releases from Settings, About now (no need to re
 | File | SHA-256 |
 |---|---|
 | `Vistaar-0.5.2-debug.apk` | `1A0F74329420F5E416F267BC64D551C83FFC8A337AE0CAB4963CCDA6C4A03996` |
+| `Vistaar-phone-0.5.2-debug.apk` | `F79E119AB6C473D015BD595BC250DAEF21906E6D35F172A601192C355283ADCA` |
 | `Vistaar-webOS-Installer-0.5.2.zip` | `AB25DD984C4C342F5A7FFF193E63CD98C9C14DDB417A8012E87E04EBA5CA920D` |
 | `Vistaar-webOS-0.5.2.ipk` | `81AF1662D84925075A2E4A81309986C466A608EB981C5CB6C77A24F269770F26` |
 | `Vistaar-Tizen-0.5.2-unsigned.wgt` | `EC1733755A1ADE91833260ED7A07A0225E399C88478D3B0E012AA639DE48D53D` |
@@ -50,6 +53,13 @@ The app itself checks for newer releases from Settings, About now (no need to re
 3. Open **Vistaar** from the app list.
 
 From a computer: turn on network debugging on the TV, then run `adb connect <TV-IP>:5555` and `adb install -r Vistaar-0.5.2-debug.apk`. Installing over an older version keeps your sign-in and favourites. The APK is signed with the Android debug key and is not a Play Store build.
+
+### Android phone
+
+1. Download the **phone APK** on your phone and open it. Allow *install unknown apps* if asked.
+2. Open **Vistaar** from the app list.
+
+Same account, favourites and Jio plan as the TV app, in a phone-first layout (bottom tabs for Home, Live TV, Jio TV, Guide and Favourites) instead of the TV's remote-driven one. Check for updates from **Settings, Check for updates** -- the phone app is released separately from the TV app, so the two can be on different versions.
 
 ### LG webOS (beta)
 
@@ -85,6 +95,7 @@ Apps2Samsung is a separate project, not made or checked by Vistaar. Jio's encryp
 - **Your layout**: hold OK to rearrange the top tabs and categories, and choose the tab the app opens on (Settings, Startup).
 - **Player** with a guide overlay, quality, audio track and aspect controls.
 - **Phone remote** (Android TV only): use your phone as the remote and keyboard on the same Wi-Fi.
+- **Android phone app**: the same features in a touch-first, bottom-tab layout instead of the TV's remote-driven one.
 
 ## Screenshots
 
@@ -114,7 +125,7 @@ Apps2Samsung is a separate project, not made or checked by Vistaar. Jio's encryp
 
 ## Build from source
 
-**Android TV** (JDK 17 and Android SDK 34; set `sdk.dir` in `local.properties`):
+**Android TV and phone** (JDK 17 and Android SDK 34; set `sdk.dir` in `local.properties`): one module builds both -- `SplashActivity` opens the TV or phone UI depending on the device.
 
 ```bash
 ./gradlew assembleDebug        # Windows: gradlew.bat assembleDebug
