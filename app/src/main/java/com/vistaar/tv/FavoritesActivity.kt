@@ -124,7 +124,7 @@ class FavoritesActivity : Activity() {
         val rows = listOf(
             option("Move") { mover.begin(this, pos, held = false) },
             option("Rename") { startActivity(Intent(this, RenameActivity::class.java).putExtra("id", ch.id)) },
-            option("Remove from favourites", 0xFFFF6B6B.toInt()) { Catalog.toggleFav(ch.id); refresh(focusAt = pos) },
+            option("Remove from favourites", 0xFFFF6B6B.toInt()) { Catalog.toggleFav(ch.id); favToast(false); refresh(focusAt = pos) },
         )
         d.setContentView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; background = rr(N.SURFACE, px(24), 0x1AFFFFFF, px(1)); noClip()

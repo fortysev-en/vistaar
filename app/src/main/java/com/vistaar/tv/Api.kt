@@ -15,7 +15,9 @@ import java.util.concurrent.TimeUnit
 data class Channel(val id: Long, val name: String, val order: Int, val lang: Int, val hd: Boolean, val logo: String,
                    val url: String = "", val ua: String = "", val ref: String = "", val cat: Int = 0,
                    /** Jio marks channels outside the base pack (`is_premium`); shown with a crown. */
-                   val premium: Boolean = false)
+                   val premium: Boolean = false,
+                   /** The playlist's own tvg-id (Free/Custom only), for matching against that playlist's XMLTV EPG. */
+                   val tvgId: String = "")
 
 /** Genre ids as used by JioTV's channel list (`channelCategoryId`); names from public knowledge, checked against sample channels. */
 val GENRES = mapOf(5 to "Entertainment", 6 to "Movies", 12 to "News", 13 to "Music", 7 to "Kids", 8 to "Sports", 15 to "Devotional",
@@ -46,7 +48,9 @@ object Api {
     private const val TOKENS = "https://auth.media.jio.com/tokenservice/apis/"
     private val JSON = "application/json".toMediaType()
 
-    private val http = OkHttpClient.Builder()
+    // internal, not private: Design.kt (Images) and RemoteLog.kt derive their own client from this one via
+    // newBuilder() so all three share one connection pool and dispatcher thread pool instead of running their own.
+    internal val http = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS).build()
 
     private fun call(req: Request): Pair<Int, String> =
@@ -123,6 +127,8 @@ object Api {
     internal fun refreshRejected(code: Int) = code in 400..499 && code != 408 && code != 429
     /** True for a stream lookup that failed because the access token is no longer accepted. */
     internal fun authFailed(message: String?) = message?.startsWith("Playback HTTP 419") == true
+    /** True for a stream lookup Jio rejected because the account's plan doesn't include this channel (code 3012). */
+    internal fun noEligiblePlan(message: String?) = message?.contains("\"code\":3012") == true
 
     /**
      * Device limit reached: logs the account out of every device (the JioTV app's own "log out other devices" step) using the
@@ -329,10 +335,18 @@ object Api {
 object Store {
     private lateinit var sp: android.content.SharedPreferences
     lateinit var appContext: Context private set
-    fun init(c: Context) { appContext = c.applicationContext; sp = c.getSharedPreferences("vistaar", Context.MODE_PRIVATE); Free.dir = c.cacheDir }
+    fun init(c: Context) { appContext = c.applicationContext; sp = c.getSharedPreferences("vistaar", Context.MODE_PRIVATE); Free.dir = c.cacheDir; Custom.dir = c.cacheDir; CustomEpg.dir = c.cacheDir; migrateCustomPlaylist() }
     private fun s(k: String) = sp.getString(k, "") ?: ""
     val deviceId: String get() = s("deviceId").ifEmpty {
         java.util.UUID.randomUUID().toString().replace("-", "").take(16).also { sp.edit().putString("deviceId", it).apply() }
+    }
+    /** Short, remote-readable code (e.g. "K3F9-QX2L") for support -- distinct from [deviceId], which is Jio's own
+     * device identifier. Shown in Settings > About and attached to every diagnostic log, so a report can be
+     * matched back to one TV without needing session ids that change on every launch. */
+    val supportCode: String get() = s("supportCode").ifEmpty {
+        val n = java.security.SecureRandom().nextLong().and(0xFFFFFFFFFFL) // 40 bits -> fits in 8 base-36 digits
+        val code = n.toString(36).uppercase().padStart(8, '0')
+        (code.take(4) + "-" + code.drop(4)).also { sp.edit().putString("supportCode", it).apply() }
     }
     val sso get() = s("sso"); val auth get() = s("auth"); val lb get() = s("lb"); val refresh get() = s("refresh")
     /** [refresh] is stored only when Jio sends a new one. */
@@ -341,8 +355,18 @@ object Store {
     val loggedIn get() = sso.isNotEmpty()
     /** "Continue with free channels": no Jio sign-in, only the free playlist. */
     var freeOnly: Boolean get() = sp.getBoolean("freeOnly", false); set(v) { sp.edit().putBoolean("freeOnly", v).apply() }
-    /** Ships diagnostic logs to the developer; off unless the user turns it on in Settings while reporting an issue. */
-    var debugMode: Boolean get() = sp.getBoolean("debugMode", false); set(v) { sp.edit().putBoolean("debugMode", v).apply() }
+    /**
+     * Ships diagnostic logs to the developer; off unless the user turns it on in Settings while reporting an issue.
+     * Auto-expires 4h after being turned on, so a user who forgets to turn it back off doesn't ship logs forever.
+     */
+    var debugMode: Boolean
+        get() {
+            if (!sp.getBoolean("debugMode", false)) return false
+            if (System.currentTimeMillis() - sp.getLong("debugModeAt", 0) < 4 * 3600_000L) return true
+            sp.edit().putBoolean("debugMode", false).remove("debugModeAt").apply()
+            return false
+        }
+        set(v) { sp.edit().putBoolean("debugMode", v).apply { if (v) putLong("debugModeAt", System.currentTimeMillis()) else remove("debugModeAt") }.apply() }
     /** Version of the disclaimer the user accepted (0 = never); see DisclaimerActivity.VERSION. */
     var disclaimerV: Int get() = sp.getInt("disclaimerV", 0); set(v) { sp.edit().putInt("disclaimerV", v).apply() }
     val hasAccess get() = loggedIn || freeOnly
@@ -358,6 +382,17 @@ object Store {
     fun setGenres(l: Collection<Int>) { sp.edit().putString("genres", l.joinToString(",")).apply() }
     fun setLangs(l: Set<Int>) { sp.edit().putString("langs", l.joinToString(",")).putBoolean("langsDone", true).apply() }
     var playlistUrl: String get() = s("playlist").ifEmpty { Free.DEFAULT }; set(v) { sp.edit().putString("playlist", v).apply() }
+    /** The viewer's own M3U link, shown under "My Playlist"; empty means none set. */
+    var customPlaylistUrl: String get() = s("customPlaylist"); set(v) { sp.edit().putString("customPlaylist", v).apply() }
+    /** The name the viewer gave that playlist, used as its tab name; empty falls back to "My Playlist". */
+    var customPlaylistName: String get() = s("customPlaylistName"); set(v) { sp.edit().putString("customPlaylistName", v).apply() }
+    /** A pre-0.5.1 user who'd already set their own Free TV link keeps it, now under "My Playlist" instead. Runs once. */
+    private fun migrateCustomPlaylist() {
+        if (sp.getBoolean("customMigrated", false)) return
+        val old = s("playlist")
+        if (old.isNotEmpty() && old != "https://iptv-org.github.io/iptv/countries/in.m3u") customPlaylistUrl = old
+        sp.edit().putBoolean("customMigrated", true).apply()
+    }
     fun audioPref(id: Long) = s("aud.$id")
     fun setAudioPref(id: Long, v: String) { sp.edit().putString("aud.$id", v).apply() }
     fun clearAudioPrefs() { val e = sp.edit(); sp.all.keys.filter { it.startsWith("aud.") }.forEach { e.remove(it) }; e.apply() }

@@ -14,7 +14,6 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
-import android.widget.Toast
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import java.text.SimpleDateFormat
@@ -60,6 +59,8 @@ class GuideActivity : Activity() {
     private lateinit var prevDay: View
     private lateinit var nextDay: View
 
+    /** Opened from My Playlist instead of the Jio Guide tab: browse [Custom.channels] and their own XMLTV schedule. */
+    private val custom by lazy { intent.getBooleanExtra("custom", false) }
     private var channels: List<Channel> = emptyList()
     private var day = 0
     private var winStart = 0L
@@ -76,7 +77,7 @@ class GuideActivity : Activity() {
         super.onCreate(b)
         Store.init(this)
         if (!Store.hasAccess) { startActivity(Intent(this, SplashActivity::class.java)); finish(); return }
-        header = Header(this, GuideActivity::class.java)
+        header = Header(this, if (custom) CustomTvActivity::class.java else GuideActivity::class.java)
         winStart = Timeline.openStart(System.currentTimeMillis(), 0)
 
         // ---- selected programme
@@ -169,7 +170,7 @@ class GuideActivity : Activity() {
     // ---------------------------------------------------------------- data
 
     private fun refresh() {
-        val l = Catalog.playableChannels()
+        val l = if (custom) Custom.channels else Catalog.playableChannels()
         if (l == channels) return
         channels = l; list.adapter?.notifyDataSetChanged()
         if (!initial && l.isNotEmpty()) {
@@ -182,7 +183,8 @@ class GuideActivity : Activity() {
         }
     }
 
-    private fun play(ch: Channel) { startActivityForResult(Intent(this, PlayerActivity::class.java).putExtra("id", ch.id), REQ_PLAY) }
+    private fun play(ch: Channel) { startActivityForResult(Intent(this, PlayerActivity::class.java).putExtra("id", ch.id)
+        .apply { if (custom) putExtra("ids", channels.map { it.id }.toLongArray()) }, REQ_PLAY) }
 
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(req: Int, res: Int, data: Intent?) {
@@ -361,7 +363,7 @@ class GuideActivity : Activity() {
                 when (action) {
                     BlockAction.LIVE -> play(ch)
                     BlockAction.CATCHUP -> playCatchup(ch, p!!)
-                    BlockAction.UNAVAILABLE -> Toast.makeText(this@GuideActivity, "Catch-up isn't available for this programme", Toast.LENGTH_SHORT).show()
+                    BlockAction.UNAVAILABLE -> toastPill("Catch-up isn't available for this programme", R.drawable.ic_info)
                     BlockAction.SELECT -> {}
                 }
             }

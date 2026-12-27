@@ -1,13 +1,13 @@
 import { Catalog } from '../catalog'
 import { clear, h, icon } from '../dom'
 import { focused, focusFirst, setFocus } from '../nav/focus'
-import { Platform } from '../platform'
 import { Engine, resolve, resolveCatchup, type Resolved } from '../playback'
 import { Store } from '../store'
 import type { Channel, Program } from '../types'
 import { App, askSignIn, dialog, type Name, type Screen } from './app'
 import { Session, authFailed } from '../api'
-import { fmtTime, langName, liveBadge, logoBox, progressBar } from './widgets'
+import { favToast, fmtTime, langName, liveBadge, logoBox, pop, progressBar } from './widgets'
+import { beginMove, Order } from './reorder'
 
 /** Full-screen playback: info overlay, channel zapping with neighbour prefetch, quality/audio sheet, error card. Port of PlayerActivity. */
 
@@ -34,7 +34,7 @@ export function playerScreen(p: Params): Screen {
   const ready = new Map<string, Resolved>()
   let gen = 0, retries = 0, lastId = '', program: Program | null = null, upcoming: Program | null = null
   let replay: Program | null = p.replay || null
-  let hideTimer = 0, tickTimer = 0, aspect = 0
+  let hideTimer = 0, tickTimer = 0, aspect = 0, hudHideT = 0, panelHideT = 0
   const ASPECTS: Array<[string, string]> = [['contain', 'Fit'], ['cover', 'Zoom'], ['fill', 'Stretch']]
   let panelOpen = false, errorShown = false
 
@@ -45,7 +45,7 @@ export function playerScreen(p: Params): Screen {
   const bar = progressBar(0)
   const timeRow = h('div', { class: 'ptime' }, tStart, bar, tEnd)
   const ctl = (ic: string, label: string | null, click: () => void) => h('div', { class: 'btn' + (label ? '' : ' round'), f: true, onclick: click }, icon(ic, 24), label)
-  const favB = ctl('starO', 'Favourite', () => { Catalog.toggleFav(channels[index].id); labels(); bump() })
+  const favB = ctl('starO', 'Favourite', () => { Catalog.toggleFav(channels[index].id); labels(); bump(); pop(star); favToast(Catalog.isFav(channels[index].id)) })
   const qualB = ctl('quality', 'Quality', () => openQuality())
   const audB = ctl('audio', 'Audio', () => openAudio())
   const aspB = ctl('aspect', 'Fit', () => { aspect = (aspect + 1) % ASPECTS.length; video.style.objectFit = ASPECTS[aspect][0]; labels(); bump() })
@@ -56,7 +56,13 @@ export function playerScreen(p: Params): Screen {
     App.go('guide', { id: c.id, from: { name: 'player', params: { ...p, id: c.id, replay: replay || undefined } } })
   })
   const watchLiveB = ctl('play', 'Watch Live', () => tune(index))
-  const controls = h('div', { class: 'ctl' }, favB, qualB, audB, aspB, guideB, watchLiveB)
+  // Hold OK on a control to move it with Left/Right, same as the header tabs (app.ts's pill()); order remembered
+  // under its own key so it doesn't collide with "tabs".
+  const ctlIds: Array<[string, HTMLElement]> = [['fav', favB], ['quality', qualB], ['audio', audB], ['fit', aspB], ['guide', guideB], ['watchlive', watchLiveB]]
+  ctlIds.forEach(([id, el]) => el.setAttribute('data-ctl', id))
+  const controls = h('div', { class: 'ctl' }, ...Order.arrange(ctlIds, 'playerControls', (x) => x[0]).map((x) => x[1]))
+  ctlIds.forEach(([, el]) => el.addEventListener('vhold', () => beginMove(el, 'x', 0,
+    () => Order.save('playerControls', Array.prototype.slice.call(controls.children).map((c: HTMLElement) => c.getAttribute('data-ctl') || '')))))
   const live = liveBadge()
   const hud = h('div', { class: 'hud hide' },
     h('div', { class: 'grad' }),
@@ -75,14 +81,7 @@ export function playerScreen(p: Params): Screen {
     h('div', { class: 'bs' }, retryB, h('div', { class: 'btn', f: true, onclick: () => leave() }, 'Back to channels')))
   const loading = h('div', { style: { position: 'absolute', right: '96px', top: '70px', fontSize: '22px', color: 'var(--text2)' } })
 
-  // Always-visible back affordance for a mouse user: the HUD's own "Back to channels" button only shows while the
-  // HUD is revealed (mousemove/click, or a remote key), so without this a desktop viewer who lets the mouse sit
-  // still for 7s has no visible way out of a playing channel.
-  const deskBack = Platform.isWindows
-    ? h('div', { class: 'btn small close deskback', f: true, onclick: () => leave() }, icon('left', 22), 'Back to channels')
-    : null
-
-  const el = h('div', { class: 'screen player' }, video, hud, loading, panel, errCard, ...(deskBack ? [deskBack] : []))
+  const el = h('div', { class: 'screen player' }, video, hud, loading, panel, errCard)
 
   engine.onFirstFrame = () => { loading.textContent = ''; Catalog.clearBad(channels[index].id); retries = 0 }
   engine.onTracks = () => labels()
@@ -104,11 +103,13 @@ export function playerScreen(p: Params): Screen {
   // ---- hud
   const hudOn = () => !hud.classList.contains('hide')
   function reveal(sticky: boolean) {
-    clearTimeout(hideTimer); hud.classList.remove('hide'); hud.style.opacity = '1'
+    clearTimeout(hideTimer); clearTimeout(hudHideT); hud.classList.remove('hide'); hud.style.opacity = '1'
     clearInterval(tickTimer); tickTimer = window.setInterval(progress, 15000)
     if (!sticky) hideTimer = window.setTimeout(hideHud, 7000)
   }
-  function hideHud() { if (!panelOpen && !errorShown) { hud.classList.add('hide'); setFocus(null) } }
+  // Instant to show (it's what every single d-pad press triggers, so it must never feel laggy), a soft fade to
+  // leave -- same split Theme.kt uses on Android.
+  function hideHud() { if (!panelOpen && !errorShown) { hud.style.opacity = '0'; hudHideT = window.setTimeout(() => { hud.classList.add('hide'); setFocus(null) }, 300) } }
   function bump() { if (hudOn() && !panelOpen) { clearTimeout(hideTimer); hideTimer = window.setTimeout(hideHud, 7000) } }
   function progress() {
     if (replay) { const d = video.duration; (bar.firstChild as HTMLElement).style.width = (d > 0 ? Math.max(0, Math.min(1, video.currentTime / d)) : 0) * 100 + '%'; return }
@@ -149,11 +150,20 @@ export function playerScreen(p: Params): Screen {
   function openPanel(title: string, items: Array<{ label: string; sub: string; checked: boolean }>, pick: (i: number) => void) {
     panelTitle.textContent = title; clear(panelList)
     items.forEach((it, i) => panelList.appendChild(h('div', { class: 'popt', f: true, onclick: () => pick(i) }, h('div', { class: 'l' }, h('div', { class: 'a1 p' }, it.label), it.sub ? h('div', { class: 'a2 s' }, it.sub) : null), it.checked ? icon('check', 26) : null)))
-    clearTimeout(hideTimer); panelOpen = true; panel.classList.remove('hide')
+    clearTimeout(hideTimer); clearTimeout(panelHideT); panelOpen = true; panel.classList.remove('hide')
+    // Force the "closed" transform to actually render for a frame before animating to open, or the transition
+    // never has a start point to interpolate from (it would just appear already open).
+    panel.style.transition = 'none'; panel.style.opacity = '0'; panel.style.transform = 'translateX(48px)'
+    panel.getBoundingClientRect()
+    panel.style.transition = ''; panel.style.opacity = '1'; panel.style.transform = 'none'
     const sel = Math.max(0, items.findIndex((x) => x.checked))
     setFocus(panelList.children[sel] as HTMLElement)
   }
-  function closePanel() { panelOpen = false; panel.classList.add('hide'); if (hudOn()) { setFocus(qualB); bump() } }
+  function closePanel() {
+    panelOpen = false; panel.style.opacity = '0'; panel.style.transform = 'translateX(24px)'
+    panelHideT = window.setTimeout(() => { panel.classList.add('hide'); panel.style.opacity = ''; panel.style.transform = '' }, 150)
+    if (hudOn()) { setFocus(qualB); bump() }
+  }
   function openQuality() {
     const lv = engine.levels()
     if (!lv.length) { setMeta('No quality options on this channel'); reveal(false); return }
@@ -168,7 +178,8 @@ export function playerScreen(p: Params): Screen {
   }
 
   function showError(t: string, m: string) {
-    errorShown = true; errTitle.textContent = t; errMsg.textContent = m; errCard.classList.remove('hide'); clearTimeout(hideTimer); hud.classList.add('hide'); panel.classList.add('hide'); panelOpen = false
+    errorShown = true; errTitle.textContent = t; errMsg.textContent = m; errCard.classList.remove('hide'); clearTimeout(hideTimer); clearTimeout(hudHideT); clearTimeout(panelHideT)
+    hud.classList.add('hide'); hud.style.opacity = ''; panel.classList.add('hide'); panel.style.opacity = ''; panel.style.transform = ''; panelOpen = false
     setFocus(retryB)
   }
   function hideError() { errorShown = false; errCard.classList.add('hide') }
@@ -231,9 +242,6 @@ export function playerScreen(p: Params): Screen {
     el,
     mount() {
       video.style.objectFit = ASPECTS[aspect][0]
-      // The HUD (with the "Back to channels" button) only shows on a remote key press; a mouse has no such thing,
-      // so without this a desktop viewer has no way back out of a playing channel at all.
-      if (Platform.isWindows) { el.addEventListener('mousemove', () => reveal(false)); el.addEventListener('click', () => { if (!hudOn()) showInfo(true) }) }
     },
     unmount() { gen++; engine.stop(); clearTimeout(hideTimer); clearInterval(tickTimer) },
     onBack() {

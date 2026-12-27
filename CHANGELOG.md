@@ -2,6 +2,18 @@
 
 All notable changes to Vistaar. Versions are the app's `versionName`; dates are when the build was made.
 
+## [0.5.2] - 2026-12-26 (Android 0.5.2, build 6) / webOS 0.5.2 / Tizen 0.5.2
+
+### Added
+- **Update checking now goes through Supabase Storage** (Android, webOS, Tizen) instead of GitHub Releases, so a new release is detected the same way everywhere. webOS and Tizen show an info-only dialog with the version and notes; Android keeps its download-and-install flow, now with a SHA-256 check on the downloaded APK.
+
+### Fixed
+- **Channels stuck on an endless "Loading" spinner** (webOS, Tizen): on a flaky network path to Jio's CDN, the DASH/Widevine player could retry failed segment downloads silently forever instead of ever showing an error. It now gives up after 3 repeated failures and hands off to the existing retry-then-"Try again" flow, the same one HLS channels already had.
+- **Samsung Tizen 9/10**: the native licence-relay service could report a successful launch while never actually starting, confirmed on real Tizen 9 and 10 sets. It now also starts the service through the newer `wrt:service` API on Tizen 9+, falling back to the older launch call if that fails.
+
+### Known issue / workaround
+- Some ISPs (confirmed: Airtel, on both a Tizen and a webOS TV) route to Jio's CDN unreliably, which looks like the app hanging on "Loading". Setting the TV's DNS to 8.8.8.8/8.8.4.4 or 1.1.1.1 instead of the router's default has fixed this for every affected user so far. See the install guides below.
+
 ## [0.5] - 2026-12-12 (Android 0.5, build 5) / webOS 0.5.0
 
 ### Added

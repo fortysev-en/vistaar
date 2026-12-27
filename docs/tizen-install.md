@@ -8,10 +8,12 @@ The Tizen build is the same web app as the LG webOS one, packaged for Samsung TV
 
 1. On the TV: open the **Apps** panel, type **12345** on the remote's number pad, switch **Developer mode** ON, enter the IP address of the device you will install from (your phone), then switch the TV fully off and on again (hold the power button for 2 seconds).
 2. On an Android phone on the same Wi-Fi as the TV, install **[Apps2Samsung](https://github.com/Apps2Samsung/Apps2Samsung)** (see its page for the download and its own setup steps).
-3. In Apps2Samsung, connect to the TV (its IP address is under Settings, General, Network, Network Status) and pick **[`Vistaar-Tizen-0.4.0.wgt`](https://github.com/fortysev-en/vistaar/raw/v0.4/releases/Vistaar-Tizen-0.4.0.wgt)** to install it.
+3. In Apps2Samsung, connect to the TV (its IP address is under Settings, General, Network, Network Status) and pick **[`Vistaar-Tizen-0.5.2-unsigned.wgt`](https://github.com/fortysev-en/vistaar/raw/v0.5.2/releases/Vistaar-Tizen-0.5.2-unsigned.wgt)** to install it.
 4. Open **Vistaar** from the TV's app list.
 
 Keep Developer Mode on: turning it off removes sideloaded apps. Apps2Samsung is a separate project, not made or checked by Vistaar; use it at your own risk and read its page first.
+
+**Channels stuck on "Loading"?** Confirmed on Airtel Wi-Fi (both a Tizen and a webOS TV): set the TV's DNS to 8.8.8.8 / 8.8.4.4 (Google) or 1.1.1.1 (Cloudflare) in Network settings instead of your router's default. The app itself also gives up and shows a "Try again" error after a few failed attempts now, instead of spinning forever.
 
 ## Manual route: Tizen Studio
 

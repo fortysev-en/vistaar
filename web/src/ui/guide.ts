@@ -171,7 +171,7 @@ export function guideScreen(p?: { id?: string; from?: { name: Name; params?: any
       onclick: () => {
         if (action === 'live') play(row.ch)
         else if (action === 'catchup') playCatchup(row.ch, pr!)
-        else if (action === 'unavailable') toast('Catch-up isn’t available for this programme')
+        else if (action === 'unavailable') toast('Catch-up isn’t available for this programme', 'info')
         else showSel(row.ch, pr)
       } }, kids)
     el.addEventListener('vfocus', () => { clearTimeout(selTimer); selTimer = window.setTimeout(() => showSel(row.ch, pr), 120) })

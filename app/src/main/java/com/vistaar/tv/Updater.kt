@@ -15,46 +15,54 @@ import android.widget.TextView
 import androidx.core.content.FileProvider
 import org.json.JSONObject
 import java.io.File
+import java.security.MessageDigest
 
-/** Checks GitHub Releases for a newer Vistaar and offers to install it. The release must have the APK attached. */
+/** Checks a Supabase Storage manifest for a newer Vistaar and offers to install it, replacing the old GitHub
+ * Releases check (api_logs/app_logs is a different, pre-existing table -- not this). Each OS/form-factor has its
+ * own folder in the public `vistaar-releases` bucket (android/, android-phone/, webos/, tizen/) -- the TV build
+ * reads android/update.json, the phone build reads android-phone/update.json, since the two are released and
+ * versioned separately even though they ship from the same source tree today. */
 object Updater {
-    private const val LATEST = "https://api.github.com/repos/fortysev-en/vistaar/releases/latest"
+    private const val BASE = "https://oqqvqxdrhuaiyldqmlii.supabase.co/storage/v1/object/public/vistaar-releases/"
     private const val EVERY_MS = 12 * 3600_000L
     private val main = Handler(Looper.getMainLooper())
     private var checkedThisRun = false
 
-    class Release(val version: String, val notes: String, val apk: String, val page: String)
-
-    /** 0.10 > 0.9: compares dotted numbers, ignoring a leading "v" and any suffix. */
-    internal fun newer(remote: String, local: String): Boolean {
-        fun parts(v: String) = v.trim().removePrefix("v").removePrefix("V").split('.').map { it.takeWhile { c -> c.isDigit() }.toIntOrNull() ?: 0 }
-        val a = parts(remote); val b = parts(local)
-        for (i in 0 until maxOf(a.size, b.size)) { val x = a.getOrElse(i) { 0 }; val y = b.getOrElse(i) { 0 }; if (x != y) return x > y }
-        return false
-    }
+    class Release(val version: String, val notes: String, val apk: String, val sha256: String)
 
     /** [done] gets the newer release, or null if up to date; [err] is set when the check itself failed. Runs off the main thread. */
-    fun check(a: Activity, done: (Release?, String?) -> Unit) {
+    fun check(a: Activity, os: String = "android", done: (Release?, String?) -> Unit) {
         Thread {
             var rel: Release? = null; var err: String? = null
             try {
-                val j = JSONObject(Api.text(LATEST))
-                val tag = j.optString("tag_name")
-                val apk = j.optJSONArray("assets")?.let { arr -> (0 until arr.length()).map { arr.getJSONObject(it) }.firstOrNull { it.optString("name").endsWith(".apk") }?.optString("browser_download_url") }.orEmpty()
-                val cur = a.packageManager.getPackageInfo(a.packageName, 0).versionName ?: "0"
-                if (tag.isNotEmpty() && newer(tag, cur)) rel = Release(tag.removePrefix("v"), j.optString("body"), apk, j.optString("html_url"))
+                val j = JSONObject(Api.text(BASE + os + "/update.json"))
+                val remoteCode = j.optInt("versionCode")
+                val cur = a.packageManager.getPackageInfo(a.packageName, 0)
+                @Suppress("DEPRECATION") val curCode = if (android.os.Build.VERSION.SDK_INT >= 28) cur.longVersionCode else cur.versionCode.toLong()
+                if (remoteCode > 0 && remoteCode > curCode) {
+                    rel = Release(j.optString("versionName"), j.optString("notes"), j.optString("url"), j.optString("sha256"))
+                }
             } catch (e: Exception) { err = e.message ?: e.toString() }
             main.post { done(rel, err) }
         }.start()
     }
 
+    /** Lowercase hex SHA-256 of [f], checked against the manifest's before handing the file to the installer --
+     * the download is plain HTTPS from our own bucket, but a corrupt or truncated download should never reach
+     * a system that can execute it. */
+    private fun sha256(f: File): String {
+        val d = MessageDigest.getInstance("SHA-256")
+        f.inputStream().use { i -> val buf = ByteArray(65536); var n: Int; while (i.read(buf).also { n = it } >= 0) d.update(buf, 0, n) }
+        return d.digest().joinToString("") { "%02x".format(it) }
+    }
+
     /** Once per app run and at most every 12 hours; stays silent when up to date or offline. */
-    fun autoCheck(a: Activity) {
+    fun autoCheck(a: Activity, os: String = "android") {
         if (checkedThisRun) return
         checkedThisRun = true
         val last = Store.prefs.getLong("updChecked", 0)
         if (System.currentTimeMillis() - last < EVERY_MS) return
-        check(a) { r, e ->
+        check(a, os) { r, e ->
             if (e == null) Store.prefs.edit().putLong("updChecked", System.currentTimeMillis()).apply()
             if (r != null && !a.isFinishing) show(a, r)
         }
@@ -74,12 +82,13 @@ object Updater {
         var busy = false
         val update = btn("Update") {
             if (busy) return@btn
-            if (r.apk.isEmpty()) { msg.text = "This release has no APK attached. Download it from ${r.page}"; return@btn }
+            if (r.apk.isEmpty()) { msg.text = "This release has no download URL set."; return@btn }
             busy = true; updateLabel.text = "Downloading…"
             Thread {
                 val out = File(File(a.cacheDir, "updates").apply { mkdirs() }, "Vistaar-${r.version}.apk")
                 try {
                     Api.download(r.apk, out) { p -> main.post { updateLabel.text = "Downloading $p%" } }
+                    if (r.sha256.isNotEmpty() && !sha256(out).equals(r.sha256, ignoreCase = true)) throw Exception("Downloaded file didn't match -- try again")
                     main.post { d.dismiss(); install(a, out) }
                 } catch (e: Exception) { main.post { busy = false; updateLabel.text = "Update"; msg.text = "Download failed: ${e.message?.take(80)}" } }
             }.start()

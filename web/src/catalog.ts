@@ -1,5 +1,6 @@
 import * as Api from './api'
 import { Free } from './free'
+import { Custom } from './custom'
 import { Store } from './store'
 import { arrange } from './arrange'
 import { LANGUAGES, type Channel, type Program } from './types'
@@ -16,6 +17,8 @@ export const Epg = {
   cached(id: string, offset = 0): Program[] | null { const c = epgCache.get(id + ':' + offset); return c && Date.now() - c.at < 120_000 ? c.list : null },
   /** A day's programmes (offset 0 = today); free channels have no guide. Concurrent callers share one request. */
   load(id: string, offset = 0): Promise<Program[]> {
+    // A custom-playlist channel has no sensible twin to borrow a guide from.
+    if (id[0] === 'c') return Promise.resolve([])
     // Free channels have no guide of their own; borrow the one of the same channel on the Jio plan, if there is one.
     if (id[0] === 'f') { const t = Catalog.twinOf(id); return t ? this.load(t, offset) : Promise.resolve([]) }
     const hit = this.cached(id, offset)
@@ -59,7 +62,8 @@ export const Catalog = {
   /** Channels the plan includes, limited to the chosen languages. */
   playableChannels(): Channel[] { return this.all.filter((c) => this.playable.has(c.id) && this.visible(c)) },
   freeChannels(): Channel[] { return Free.shown },
-  allFor(c: Channel): Channel[] { return c.url ? this.freeChannels() : this.playableChannels() },
+  customChannels(): Channel[] { return Custom.shown },
+  allFor(c: Channel): Channel[] { return c.id[0] === 'f' ? this.freeChannels() : c.id[0] === 'c' ? this.customChannels() : this.playableChannels() },
 
   /** The playable Jio channel with the same name as free channel [id] ("StarPlus (India) HD" is "Star Plus HD"), or null. */
   twinOf(id: string): string | null {
@@ -73,7 +77,27 @@ export const Catalog = {
   isFav(id: string) { return favs.has(id) },
   favCount() { return favs.size },
   /** Saved channels in the viewer's own order (ones never moved keep Jio first, then free, after the arranged ones). */
-  favourites(): Channel[] { return arrange(this.playableChannels().filter((c) => favs.has(c.id)).concat(Free.shown.filter((c) => favs.has(c.id))), this.favOrder(), (c) => c.id) },
+  favourites(): Channel[] {
+    this.pruneDeadFavs()
+    const all = this.playableChannels().filter((c) => favs.has(c.id)).concat(Free.shown.filter((c) => favs.has(c.id))).concat(Custom.shown.filter((c) => favs.has(c.id)))
+    const seen = new Set<string>()
+    const unique = all.filter((c) => !seen.has(c.id) && seen.add(c.id))
+    return arrange(unique, this.favOrder(), (c) => c.id)
+  },
+  /** Drops favourites whose channel came from Free TV or My Playlist once that source has fully reloaded and no
+   * longer has them (the admin emptied Free TV, or the playlist was removed/switched) -- a stale favourite shouldn't
+   * outlive its own playlist. Jio favourites (no 'f'/'c' prefix) are never pruned here: playableChannels() can be
+   * legitimately empty for a moment (offline, scanning, signed out) without the plan actually dropping the channel. */
+  pruneDeadFavs() {
+    if (Free.loading || Custom.loading || !favs.size) return
+    const alive = new Set(Free.shown.map((c) => c.id).concat(Custom.shown.map((c) => c.id)))
+    const dead = Array.from(favs).filter((id) => (id[0] === 'f' || id[0] === 'c') && !alive.has(id))
+    if (!dead.length) return
+    dead.forEach((id) => favs.delete(id))
+    Store.put('favs', Array.from(favs).join(','))
+    const names = this.names(); dead.forEach((id) => delete names[id]); Store.putJson('favNames', names)
+    Store.put('favOrder', this.favOrder().filter((x) => dead.indexOf(x) < 0).join(','))
+  },
   favOrder(): string[] { return Store.str('favOrder').split(',').filter(Boolean) },
   /** [ids] is the order on screen; saved ids that are hidden right now (another language, signed out) are kept behind them. */
   saveFavOrder(ids: string[]) { Store.put('favOrder', ids.concat(this.favOrder().filter((x) => ids.indexOf(x) < 0)).join(',')) },
@@ -95,7 +119,7 @@ export const Catalog = {
   recents(): Channel[] {
     const out: Channel[] = []
     for (const id of this.recentIds()) {
-      const c = id[0] === 'f' ? Free.shown.find((x) => x.id === id) : this.all.find((x) => x.id === id && this.playable.has(id))
+      const c = id[0] === 'f' ? Free.shown.find((x) => x.id === id) : id[0] === 'c' ? Custom.shown.find((x) => x.id === id) : this.all.find((x) => x.id === id && this.playable.has(id))
       if (c) out.push(c)
     }
     return out
@@ -120,7 +144,7 @@ export const Catalog = {
   /** Shows the saved list at once (fast open, like the Jio TV app), then always re-fetches and re-tests every channel in the background. Free-only mode loads just the free list. */
   start(force: boolean) {
     if (!favsLoaded) { favsLoaded = true; Store.str('favs').split(',').filter(Boolean).forEach((x) => favs.add(x)) }
-    Free.load(force, changed); Free.loadLangs(changed)
+    Free.load(force, changed); Free.loadLangs(changed); Custom.load(force, changed)
     if (!Store.loggedIn) { changed(); return }
     if (!force && (this.scanning || this.all.length)) { changed(); return }
     const g = ++gen
@@ -188,11 +212,17 @@ export const Catalog = {
   },
 }
 
-/** null = the session was refused, so nothing is known about this channel. A channel is playable when the stream-URL call returns a URL. Some channels need a programme id: retry those, unless the plan refused (3012). */
+/**
+ * null = the session was refused, so nothing is known about this channel. A channel is playable when the stream-URL
+ * call returns a URL. Most channels now only answer with a real programme id -- Jio's "no eligible plan" (code 3012)
+ * on the blank probe is no proof of actual ineligibility, confirmed live on Android: it fires for entitled channels
+ * across every bouquet (Star, Sony, Colors, Discovery...) as long as programId is 0, and the retry below with the
+ * real current programme id succeeds for them. A genuinely unsubscribed channel still gets excluded, since Jio's
+ * entitlement check runs again on the retry too.
+ */
 async function probe(ch: Channel): Promise<boolean | null> {
   try { await Api.streamUrl(ch, null); return true } catch (e) {
     if (Api.authFailed(e)) return null
-    if (String((e as Error).message).indexOf('3012') >= 0) return false
     try { await Api.streamUrl(ch, await Api.nowPlaying(ch.id)); return true } catch (r) { return Api.authFailed(r) ? null : false }
   }
 }

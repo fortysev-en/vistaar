@@ -28,6 +28,22 @@ open class FreeTvActivity : Activity() {
     protected open fun catOrder(counts: Map<String, Int>): List<String> = Free.cats.filter { it in counts }
     /** Key of the viewer's saved category order, or null when the categories are fixed (HD and Favourites). */
     protected open val orderKey: String? = "free"
+    /** Name shown for this screen's non-Jio channels, and what no-channel/loading messages call them. */
+    protected open val poolLabel = "Free TV"
+    /** The non-Jio label shown in the preview panel for one channel; HD mixes several pools so it isn't always [poolLabel]. */
+    protected open fun poolLabelFor(ch: Channel) = poolLabel
+    protected open val poolNote = "A free stream from the curated Free TV list. Availability varies, and some channels may be offline."
+    protected open fun poolLoading() = Free.loading
+    protected open fun poolError() = Free.error
+    /** Shown instead of "No channels found" when there's a more useful thing to say (My Playlist with nothing set yet). */
+    protected open fun emptyMessage(): String? = null
+    /** A Jio channel always has a guide; a Free channel borrows its Jio twin's; a Custom channel has its playlist's own, if it advertised one. */
+    protected open fun guideReady(ch: Channel?) = when {
+        ch == null -> false
+        ch.url.isEmpty() -> true
+        Custom.channels.any { it.id == ch.id } -> Custom.epgUrl.isNotEmpty()
+        else -> Catalog.twinOf(ch.id) != null
+    }
 
     private data class Cat(val name: String?, val count: Int) // name null = all
 
@@ -43,6 +59,7 @@ open class FreeTvActivity : Activity() {
     private lateinit var pTitle: TextView
     private lateinit var pSub: TextView
     private lateinit var pNote: TextView
+    private lateinit var guideBtn: View
 
     private var cats: List<Cat> = emptyList()
     private var cat: String? = null
@@ -71,6 +88,21 @@ open class FreeTvActivity : Activity() {
             addView(txt("Watch", 22, N.TEXT, 500, tag = "p"), LinearLayout.LayoutParams(-2, -2).apply { marginStart = px(12) })
             setOnClickListener { previewCh?.let { play(it) } }
         }
+        guideBtn = LinearLayout(this).apply {
+            gravity = Gravity.CENTER; focusSkin(px(14), N.SURFACE, 1.04f); setPadding(px(28), 0, px(28), 0); visibility = View.GONE
+            addView(icon(R.drawable.ic_guide, 22, N.TEXT, "m"), LinearLayout.LayoutParams(px(22), px(22)))
+            addView(txt("Guide", 22, N.TEXT, 500, tag = "s"), LinearLayout.LayoutParams(-2, -2).apply { marginStart = px(12) })
+            setOnClickListener {
+                val ch = previewCh ?: return@setOnClickListener
+                val target = Intent(this@FreeTvActivity, GuideActivity::class.java)
+                when {
+                    ch.url.isEmpty() -> target.putExtra("id", ch.id)
+                    Custom.channels.any { it.id == ch.id } -> target.putExtra("custom", true).putExtra("id", ch.id)
+                    else -> { val twin = Catalog.twinOf(ch.id) ?: return@setOnClickListener; target.putExtra("id", twin) }
+                }
+                startActivity(target)
+            }
+        }
         val artBox = FrameLayout(this).apply {
             clipRound(px(24))
             addView(pArt, FrameLayout.LayoutParams(-1, -1))
@@ -87,7 +119,10 @@ open class FreeTvActivity : Activity() {
             addView(pTitle, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(8) })
             addView(pMeta, LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(8) })
             addView(pNote, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(20) })
-            addView(LinearLayout(context).apply { noClip(); addView(watchBtn, LinearLayout.LayoutParams(-2, px(60))) }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(24) })
+            addView(LinearLayout(context).apply {
+                noClip(); addView(watchBtn, LinearLayout.LayoutParams(-2, px(60)))
+                addView(guideBtn, LinearLayout.LayoutParams(-2, px(60)).apply { marginStart = px(16) })
+            }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(24) })
             addView(txt("OK to watch  ·  Hold OK to favourite  ·  ◀ categories", 18, N.DIM), LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(20) })
         }
         val body = LinearLayout(this).apply {
@@ -104,6 +139,7 @@ open class FreeTvActivity : Activity() {
             addView(body, FrameLayout.LayoutParams(-1, -1).apply { setMargins(px(88), px(160), px(96), px(54)) })
             addView(header.view, header.layoutParams())
         })
+        catList.slideIn(-px(40))
     }
 
     override fun onResume() {
@@ -136,9 +172,9 @@ open class FreeTvActivity : Activity() {
         val firstFill = channels.isEmpty() && newList.isNotEmpty()
         if (newList != channels) { channels = newList; chList.adapter?.notifyDataSetChanged() }
         empty.text = when {
-            Free.loading || Catalog.scanning && hdOnly -> "Loading channels…"
-            Free.error != null -> "Couldn't load the free channels (${Free.error}). Check your connection, then press the refresh button."
-            else -> "No channels found."
+            poolLoading() || Catalog.scanning && hdOnly -> "Loading channels…"
+            poolError() != null -> "Couldn't load the channels (${poolError()}). Check your connection, then press the refresh button."
+            else -> emptyMessage() ?: "No channels found."
         }
         empty.visibility = if (channels.isEmpty()) View.VISIBLE else View.GONE
         if (previewCh == null || channels.none { it.id == previewCh?.id }) channels.firstOrNull()?.let { preview(it) }
@@ -164,8 +200,9 @@ open class FreeTvActivity : Activity() {
         backdrop.setStyle(ch.id.toInt()); pArt.setStyle(ch.id.toInt()); pLogo.bind(ch)
         val free = ch.url.isNotEmpty()
         pCat.text = langName(ch.lang) + if (ch.hd) " · HD" else ""
-        pSub.text = "${Catalog.label(ch)} · ${Catalog.numberOf(ch.id)}"; pTitle.text = Catalog.label(ch); pMeta.text = (if (free) "Free TV" else "Jio TV") + if (ch.hd) " · HD" else ""
-        pNote.text = if (free) "A free stream from the community iptv-org playlist. Availability varies, and some channels may be offline." else "On your Jio plan."
+        pSub.text = "${Catalog.label(ch)} · ${Catalog.numberOf(ch.id)}"; pTitle.text = Catalog.label(ch); pMeta.text = (if (free) poolLabelFor(ch) else "Jio TV") + if (ch.hd) " · HD" else ""
+        pNote.text = if (free) poolNote else "On your Jio plan."
+        guideBtn.visibility = if (guideReady(ch)) View.VISIBLE else View.GONE
     }
 
     /** Down on the last channel stays put; Left goes back to the open category, not whichever row is nearest. */
@@ -256,8 +293,13 @@ open class FreeTvActivity : Activity() {
             (v[0] as TextView).text = Catalog.numberOf(ch.id).toString(); (v[1] as LogoBox).bind(ch)
             (v[2] as TextView).text = Catalog.label(ch); (v[3] as TextView).text = langName(ch.lang) + if (ch.hd) " · HD" else ""
             (v[4] as View).visibility = if (Catalog.isFav(ch.id)) View.VISIBLE else View.GONE
+            // Same convention as Jio TV's own list: once the schedule loads, the line below the name becomes what's on now.
+            Epg.load(ch.id) { list ->
+                if (h.bindingAdapterPosition != p || channels.getOrNull(p)?.id != ch.id) return@load
+                Epg.now(list)?.let { pr -> (v[3] as TextView).text = pr.title }
+            }
             row.setOnClickListener { play(ch) }
-            row.setOnLongClickListener { Catalog.toggleFav(ch.id); notifyItemChanged(p); true }
+            row.setOnLongClickListener { Catalog.toggleFav(ch.id); val fav = Catalog.isFav(ch.id); (v[4] as View).favPulse(fav); favToast(fav); true }
             row.setOnKeyListener { _, code, e -> chKey(code, e, h.bindingAdapterPosition) }
         }
     }

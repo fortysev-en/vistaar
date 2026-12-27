@@ -13,7 +13,14 @@ export type Action =
   | { type: 'play' }
   | { type: 'pause' }
 
-export function keyAction(code: number): Action | null {
+/**
+ * [key] is the registered TV keys' own name (platform.ts's tvinputdevice.registerKey list): on Tizen's newer
+ * Chromium builds (confirmed Chromium 120 on Tizen 9 in the field), a registered key's KeyboardEvent carries
+ * keyCode 0 -- the numeric code this app otherwise reads is simply absent -- so ChannelUp/ChannelDown (and the
+ * media keys) silently did nothing on those TVs, leaving only the plain Up/Down arrows (which show the info panel
+ * before they zap) to change channel.
+ */
+export function keyAction(code: number, key?: string): Action | null {
   switch (code) {
     case 37: return { type: 'dir', dir: 'left' }
     case 38: return { type: 'dir', dir: 'up' }
@@ -31,5 +38,12 @@ export function keyAction(code: number): Action | null {
   if (code === 32) return { type: 'char', ch: ' ' }
   if (code >= 48 && code <= 57) return { type: 'digit', digit: String(code - 48) }
   if (code >= 96 && code <= 105) return { type: 'digit', digit: String(code - 96) }
+  switch (key) {
+    case 'ChannelUp': return { type: 'chUp' }
+    case 'ChannelDown': return { type: 'chDown' }
+    case 'MediaPlay': return { type: 'play' }
+    case 'MediaPause': return { type: 'pause' }
+    case 'MediaPlayPause': return { type: 'play' }
+  }
   return null
 }

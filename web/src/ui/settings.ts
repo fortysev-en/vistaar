@@ -2,20 +2,22 @@ import { GENRES } from '../types'
 import { Order } from './reorder'
 import * as Api from '../api'
 import { Catalog } from '../catalog'
-import { Free } from '../free'
-import { clear, h, icon } from '../dom'
+import { clear, h, icon, fortySevenMark } from '../dom'
 import { focusFirst, setFocus } from '../nav/focus'
 import type { Action } from '../nav/keys'
 import { Platform } from '../platform'
-import { DEFAULT_PLAYLIST, Store } from '../store'
+import { Store } from '../store'
 import { LANGUAGES } from '../types'
 import { VERSION } from '../version'
-import { App, navTabs, startTab, dialog, exitDialog, type Screen } from './app'
-import { fmtTime } from './widgets'
+import { Custom } from '../custom'
+import { App, navTabs, startTab, dialog, exitDialog, infoDialog, type Screen } from './app'
+import { checkUpdate as checkForUpdate } from '../update'
+import { fmtTime, iosSwitch } from './widgets'
 
 /** Settings: Library, Account, About. Every row does something real. Port of SettingsActivity. */
-/** [selected] is set only for the rows of a one-of-many choice: it shows a tick on the chosen row instead of an arrow. */
-interface Row { label: string; desc?: string; value?: string; kind?: 'action' | 'info'; destructive?: boolean; selected?: boolean; act?: () => void }
+/** [selected] is set only for the rows of a one-of-many choice: it shows a tick on the chosen row instead of an arrow.
+ * [toggle] is for a plain on/off row (an iOS-style switch); [togglePrev] is its value just before this render, for the slide animation. */
+interface Row { label: string; desc?: string; value?: string; kind?: 'action' | 'info'; destructive?: boolean; selected?: boolean; toggle?: boolean; togglePrev?: boolean; act?: () => void }
 interface Cat { label: string; icon: string; intro: string; rows: () => Row[] }
 
 function genreSummary(): string {
@@ -27,18 +29,18 @@ export function settingsScreen(p?: { cat?: number }): Screen {
   const jio = Store.loggedIn
   let current = p && p.cat ? p.cat : 0
   let updateState = '', signOutState = '', signingOut = false
+  let debugModeWas = Store.debugMode
 
   const checked = () => { const t = Number(Store.str('okAt') || 0); return t ? new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) + ', ' + fmtTime(t) : 'never' }
   const langSummary = () => { const l = Store.langs; if (!l.length) return 'All'; const n = l.map((x) => LANGUAGES[x]).filter(Boolean).sort(); return n.length <= 2 ? n.join(', ') : n.length + ' languages' }
-  const playlistName = () => { const u = Store.playlistUrl; return u === DEFAULT_PLAYLIST ? 'India (default)' : (u.replace(/^https?:\/\//, '').split('/').pop() || u).slice(0, 28) }
+  const customPlaylistName = () => (Store.customPlaylistUrl ? Custom.name : 'Not set')
 
   async function checkUpdate() {
     updateState = 'Checking…'; render()
     try {
-      const r = await fetch('https://api.github.com/repos/fortysev-en/vistaar/releases/latest')
-      const j = await r.json(); const tag = String(j.tag_name || '').replace(/^v/, '')
-      const newer = (a: string, b: string) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0) } return false }
-      updateState = !tag ? 'Couldn’t check' : newer(tag, VERSION) ? `Version ${tag} available (reinstall the app)` : 'You’re up to date'
+      const rel = await checkForUpdate()
+      updateState = rel ? `Version ${rel.versionName} available` : 'You’re up to date'
+      if (rel) infoDialog(`Version ${rel.versionName} is available`, rel.notes || 'Reinstall the app to get it.')
     } catch { updateState = 'Couldn’t check' }
     render()
   }
@@ -55,7 +57,7 @@ export function settingsScreen(p?: { cat?: number }): Screen {
       { label: 'Refresh channels', desc: jio ? 'Re-check which channels your plan includes' : 'Reload the free channel list', value: Catalog.scanning ? `Checking ${Catalog.scanned}/${Catalog.all.length}` : jio ? 'Checked ' + checked() : '', act: () => { Catalog.start(true); render() } },
       { label: 'Languages', desc: 'Only channels in these languages are listed', value: langSummary(), act: () => App.go('language', { first: false }) },
       { label: 'Home categories', desc: 'Choose which rows Home shows first', value: genreSummary(), act: () => App.go('language', { first: false, categories: true }) },
-      { label: 'Free TV playlist', desc: 'Choose a country or paste any M3U link', value: playlistName(), act: () => App.go('playlist') },
+      { label: 'Custom Playlist M3U', desc: 'Paste your own M3U link; it shows under My Playlist', value: customPlaylistName(), act: () => App.go('playlist') },
       { label: 'Clear favourites', desc: 'Remove every saved channel', value: Catalog.favCount() + ' saved', act: () => { Catalog.clearFavs(); render() } },
       { label: 'Reset order', desc: 'Put the tabs and categories back in their usual order', act: () => { Order.resetAll(); render() } },
       { label: 'Clear recently watched', desc: 'Resets Home and the remembered audio language of each channel', act: () => { Catalog.clearRecents(); Store.clearAudioPrefs(); render() } },
@@ -67,18 +69,19 @@ export function settingsScreen(p?: { cat?: number }): Screen {
       { label: 'Exit app', desc: 'Close the app', act: () => exitDialog() },
     ] },
     { label: 'About', icon: 'info', intro: 'Share these details if something isn’t working.', rows: () => [
-      { label: 'Debug mode', desc: 'Turn on only if asked, while reporting an issue: sends diagnostic logs so it can be looked into remotely', selected: Store.debugMode, act: () => { Store.debugMode = !Store.debugMode; render() } },
+      { label: 'Debug mode', desc: 'Turn on only if asked, while reporting an issue: sends diagnostic logs so it can be looked into remotely', toggle: Store.debugMode, togglePrev: debugModeWas, act: () => { debugModeWas = Store.debugMode; Store.debugMode = !Store.debugMode; render() } },
       { label: 'App version', value: VERSION, kind: 'info' },
-      { label: 'Check for updates', desc: 'Looks for a newer Vistaar on GitHub', value: updateState, act: () => checkUpdate() },
+      { label: 'Check for updates', desc: 'Looks for a newer Vistaar release', value: updateState, act: () => checkUpdate() },
       { label: 'Disclaimer', desc: 'What Vistaar is, and is not', act: () => App.go('disclaimer', { view: true }) },
       { label: 'GitHub', desc: 'Source code and releases', value: 'github.com/fortysev-en/vistaar', kind: 'info' },
       { label: 'Documentation', desc: 'Guides and how it works', value: 'fortyseven.dev/projects/vistaar', kind: 'info' },
       { label: 'Device', value: Platform.name + ' · Chromium ' + Platform.chromium, kind: 'info' },
+      { label: 'Device ID', desc: 'Share this if you report an issue -- it stays the same for this TV', value: Store.supportCode, kind: 'info' },
     ].concat(jio ? [{ label: 'Channels on your plan', value: Catalog.playableChannels().length + ' of ' + Catalog.all.length, kind: 'info' }, { label: 'Plan last checked', value: checked(), kind: 'info' }] : []) as Row[] },
   ]
 
   const nav = h('div', { class: 'set-nav' })
-  const title = h('h1'), intro = h('div', { class: 'intro' }), rowsBox = h('div')
+  const title = h('h1'), intro = h('div', { class: 'intro' }), rowsBox = h('div', { class: 'set-rows' })
   const el = h('div', { class: 'screen' },
     h('div', { class: 'set-side' }),
     h('div', { class: 'backp', f: true, onclick: () => App.go('home') }, icon('left', 20), 'Home'),
@@ -102,12 +105,19 @@ export function settingsScreen(p?: { cat?: number }): Screen {
     clear(rowsBox)
     c.rows().forEach((r) => {
       const info = r.kind === 'info'
-      rowsBox.appendChild(h('div', { class: 'srow' + (r.destructive ? ' bad' : ''), f: !info, onclick: () => r.act && r.act() },
+      const row = h('div', { class: 'srow' + (r.destructive ? ' bad' : ''), f: !info, onclick: () => r.act && r.act() },
         h('div', { class: 'l' }, h('div', { class: 'lb p' }, r.label), r.desc ? h('div', { class: 'ds s' }, r.desc) : null),
         r.value ? h('div', { class: 'v s' + (info ? ' mono' : '') }, r.value) : null,
-        r.selected !== undefined ? h('span', { class: 'tick a' + (r.selected ? '' : ' off') }, icon('check', 26))
-          : info ? null : h('span', { class: 'chev m' }, icon('right', 18))))
+        r.toggle !== undefined ? iosSwitch(r.toggle, r.togglePrev)
+          : r.selected !== undefined ? h('span', { class: 'tick a' + (r.selected ? '' : ' off') }, icon('check', 26))
+          : info ? null : h('span', { class: 'chev m' }, icon('right', 18)))
+      // The row list can run longer than the panel (About's wordmark footer included), and set-rows scrolls on
+      // its own -- keep whichever row gets focus actually on screen.
+      row.addEventListener('vfocus', () => row.scrollIntoView({ block: 'nearest' }))
+      rowsBox.appendChild(row)
     })
+    // About: the studio wordmark, same mark/colors as the splash screen and Android's SettingsActivity footer.
+    if (current === cats.length - 1) rowsBox.appendChild(h('div', { class: 'about-foot' }, fortySevenMark(240), h('div', { class: 'af-url' }, 'https://fortyseven.dev')))
     if (rowFocus >= 0 && rowsBox.children[rowFocus]) setFocus(rowsBox.children[rowFocus] as HTMLElement)
     if (focusNav) setFocus(nav.children[current + 1] as HTMLElement)
   }
@@ -125,4 +135,4 @@ export function settingsScreen(p?: { cat?: number }): Screen {
   }
 }
 
-export { dialog, Free }
+export { dialog }

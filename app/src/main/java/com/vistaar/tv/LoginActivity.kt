@@ -380,7 +380,7 @@ class LoginActivity : Activity() {
         primary.focusSkin(px(16), if (ready) N.TEXT else if (busy) N.FILL else 0x0FFFFFFF, 1.03f)
         primary.isFocusable = ready
         primaryIcon.visibility = if (busy) View.VISIBLE else View.GONE
-        if (busy) primaryIcon.animate().rotationBy(360f).setDuration(900).setInterpolator(LinearInterpolator()).withEndAction { if (step == Step.SENDING || step == Step.VERIFYING) primaryIcon.animate().rotationBy(360f).setDuration(900).start() }.start()
+        if (busy) primaryIcon.animate().rotationBy(360f).setDuration(900).setInterpolator(LinearInterpolator()).withEndAction { if (step == Step.SENDING || step == Step.VERIFYING) primaryIcon.animate().rotationBy(360f).setDuration(900).setInterpolator(LinearInterpolator()).start() }.start()
         footnote.text = if (onPhone) "Standard SMS rates may apply. We never share your number." else "Signing in on this TV keeps you signed in until you sign out in Settings."
         backHint.text = "Back  " + if (onLimit) "Cancel" else if (onOtp) "Change number" else "Exit"
 

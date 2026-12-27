@@ -12,7 +12,7 @@
         android:banner="@drawable/banner"
         android:name=".App"
         android:label="Vistaar"
-        android:theme="@android:style/Theme.Material.NoActionBar">
+        android:theme="@style/AppTheme">
         <activity
             android:name=".SplashActivity"
             android:exported="true">
@@ -32,9 +32,23 @@
             android:name=".HomeActivity"
             android:exported="false"
             android:windowSoftInputMode="stateHidden|adjustPan" />
+        <activity
+            android:name=".PhoneAppActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".PhoneLoginActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".PhoneSettingsActivity" android:exported="false" />
+        <activity
+            android:name=".PhonePlayerActivity"
+            android:exported="false"
+            android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize" />
         <activity android:name=".LiveTvActivity" android:exported="false" />
         <activity android:name=".FreeTvActivity" android:exported="false" />
         <activity android:name=".HdTvActivity" android:exported="false" />
+        <activity android:name=".CustomTvActivity" android:exported="false" />
         <activity android:name=".LanguageActivity" android:exported="false" />
         <activity android:name=".PlaylistActivity" android:exported="false" />
         <activity android:name=".GuideActivity" android:exported="false" />

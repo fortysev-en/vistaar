@@ -4,7 +4,7 @@ import { focused, focusFirst, setFocus } from '../nav/focus'
 import type { Channel } from '../types'
 import { App, makeHeader, menu, type Screen } from './app'
 import { beginMove } from './reorder'
-import { logoBox } from './widgets'
+import { favToast, logoBox } from './widgets'
 
 /** Favourites: a grid of large logo cards. OK watches; holding OK offers Move, Rename and Remove. Port of FavoritesActivity. */
 const COLUMNS = 6
@@ -38,7 +38,7 @@ export function favouritesScreen(params?: { focus?: string }): Screen {
     menu(h('div', { class: 'mhead' }, logoBox(c, 72), h('span', null, Catalog.label(c))), [
       { label: 'Move', act: () => { setFocus(card); beginMove(card, 'x', 0, store, COLUMNS) } },
       { label: 'Rename', act: () => App.go('rename', { id: c.id }) },
-      { label: 'Remove from favourites', bad: true, act: () => { const at = items.indexOf(c); Catalog.toggleFav(c.id); render(at) } },
+      { label: 'Remove from favourites', bad: true, act: () => { const at = items.indexOf(c); Catalog.toggleFav(c.id); favToast(false); render(at) } },
     ])
   }
   function cardEl(c: Channel): HTMLElement {

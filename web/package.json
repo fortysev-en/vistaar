@@ -1,7 +1,7 @@
 {
   "name": "vistaar-web",
   "private": true,
-  "version": "0.5.0",
+  "version": "0.5.2",
   "description": "Vistaar for LG webOS (and later Tizen): platform-neutral web core",
   "scripts": {
     "build": "node build.mjs",
@@ -16,7 +16,7 @@
     "vitest": "^2.1.0"
   },
   "dependencies": {
-    "hls.js": "^1.5.17",
+    "hls.js": "^1.7.5",
     "shaka-player": "^5.3.8"
   }
 }

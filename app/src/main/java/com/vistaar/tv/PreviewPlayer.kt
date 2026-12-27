@@ -30,6 +30,7 @@ class PreviewPlayer(private val a: Activity) {
     /** Shows [ch] after [DWELL_MS] unless another call comes first. */
     fun show(ch: Channel) {
         stop()
+        if (Catalog.isNoPlan(ch.id)) return
         val g = gen
         wait = Runnable {
             pool.execute {

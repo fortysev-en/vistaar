@@ -12,6 +12,27 @@ var url = require('url');
 
 var PORT = 47583; // arbitrary, unlikely to collide; bound to loopback only, never reachable off the TV
 
+// Confirmed live: on Tizen 10 the UI webview's fetch() to this service's loopback port fails with "Failed to
+// fetch" even after a reboot, with no way to SSH into an affected TV to see why. This reports the service's own
+// view of what happened straight to drm_logs -- a plain https POST, the exact same primitive the licence relay
+// itself already uses, so it doesn't depend on whatever is actually blocking the webview's fetch() in the first
+// place. Three facts this answers for free: did the service script even get executed, did its own listen() call
+// succeed or throw, and did any request from the webview ever actually arrive here.
+var DRM_LOGS_HOST = 'oqqvqxdrhuaiyldqmlii.supabase.co';
+var ANON_KEY = 'sb_publishable_id0B76Ldi9Gs5oMLjRO1Xg_tzYCUG5p';
+function reportServiceEvent(event, detail) {
+  try {
+    var body = JSON.stringify({ session: 'tizen-service', channel: 'tizen-service', event: event, detail: String(detail || '') });
+    var req = https.request({
+      hostname: DRM_LOGS_HOST, path: '/rest/v1/drm_logs', method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Content-Length': body.length, apikey: ANON_KEY, Authorization: 'Bearer ' + ANON_KEY, Prefer: 'return=minimal' },
+    }, function (res) { res.on('data', function () {}); });
+    req.on('error', function () { /* best-effort, nothing else to do if even this fails */ });
+    req.end(body);
+  } catch (e) { /* best-effort */ }
+}
+reportServiceEvent('service_script_loaded', 'index.js started executing');
+
 // Not an open proxy: Jio's own hosts, plus videograph.ai -- confirmed live as the licence server some channels
 // (e.g. Movies Now HD) use instead of Jio's own, a DRM vendor Jio itself routes through, not an arbitrary host.
 function allowed(host) { return /(^|\.)(jio\.com|videograph\.ai)$/i.test(host || ''); }
@@ -60,9 +81,12 @@ function relay(method, a, cb) {
     var req = https.request({ hostname: u.hostname, port: u.port || 443, path: u.path, method: method, headers: headers }, function (res) {
       res.setEncoding('binary');
       var bin = ''; var size = 0;
-      res.on('data', function (c) { size += c.length; if (bin.length <= 65536) { bin += c; } });
+      // 1MB: comfortable for a licence/key response or even a large multi-period/multi-audio DASH manifest
+      // (the manifest-relay fallback in web/src/shaka.ts), while staying well short of a video segment's size --
+      // this was never meant to carry segment data, which is why that fallback only ever covers the manifest.
+      res.on('data', function (c) { size += c.length; if (bin.length <= 1048576) { bin += c; } });
       res.on('end', function () {
-        once({ returnValue: true, status: res.statusCode, length: size, base64: bin.length <= 65536 ? binaryToB64(bin) : '' });
+        once({ returnValue: true, status: res.statusCode, length: size, base64: bin.length <= 1048576 ? binaryToB64(bin) : '' });
       });
     });
     req.on('error', function (e) { once({ returnValue: false, errorText: String(e && e.message) }); });
@@ -78,12 +102,20 @@ function postBytes(payload, cb) { relay('POST', payload || {}, cb); }
 var handlers = { fetchBytes: fetchBytes, postBytes: postBytes };
 
 var server = null;
+var reportedFirstRequest = false;
 function start() {
   if (server) return;
+  reportServiceEvent('service_init', 'start() called');
   server = http.createServer(function (req, res) {
+    if (!reportedFirstRequest) { reportedFirstRequest = true; reportServiceEvent('service_request', req.method + ' ' + req.url); }
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
     res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
+    // Chromium's Private Network Access check (shipped ~Chrome 94, which is why this only ever broke on newer
+    // Tizen builds, never on 5.5's older Chromium): a page fetching 127.0.0.1 gets a CORS preflight the browser
+    // silently fails as "Failed to fetch" unless the response says the server allows it. Harmless to add for
+    // Chromium versions that don't check it at all.
+    res.setHeader('Access-Control-Allow-Private-Network', 'true');
     if (req.method === 'OPTIONS') { res.writeHead(204); return res.end(); }
     var name = (req.url || '').replace(/^\//, '').split('?')[0];
     var handler = handlers[name];
@@ -96,6 +128,8 @@ function start() {
       handler(payload, function (out) { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(out)); });
     });
   });
+  server.on('listening', function () { reportServiceEvent('service_listening', 'bound to 127.0.0.1:' + PORT); });
+  server.on('error', function (e) { reportServiceEvent('service_listen_error', String(e && e.message)); });
   server.listen(PORT, '127.0.0.1');
 }
 

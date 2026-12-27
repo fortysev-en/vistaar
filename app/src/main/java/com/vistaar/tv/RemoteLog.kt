@@ -2,7 +2,6 @@ package com.vistaar.tv
 
 import android.os.Build
 import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
@@ -14,10 +13,10 @@ import java.util.concurrent.TimeUnit
  * issue can be investigated without needing physical/adb access to the TV. Off by default; ships nothing otherwise.
  */
 object RemoteLog {
-    private const val REST_URL = "https://oqqvqxdrhuaiyldqmlii.supabase.co/rest/v1/drm_logs"
+    private const val REST_URL = "https://oqqvqxdrhuaiyldqmlii.supabase.co/rest/v1/app_logs"
     private const val ANON_KEY = "sb_publishable_id0B76Ldi9Gs5oMLjRO1Xg_tzYCUG5p"
     private val JSON = "application/json".toMediaType()
-    private val http = OkHttpClient.Builder().connectTimeout(5, TimeUnit.SECONDS).writeTimeout(5, TimeUnit.SECONDS).build()
+    private val http = Api.http.newBuilder().connectTimeout(5, TimeUnit.SECONDS).writeTimeout(5, TimeUnit.SECONDS).build()
     private val pool = Executors.newSingleThreadExecutor()
     private val session = System.currentTimeMillis().toString(36) + (1..6).map { ('a'..'z').random() }.joinToString("")
 
@@ -27,11 +26,10 @@ object RemoteLog {
             try {
                 val c = Store.appContext
                 val app = try { c.packageManager.getPackageInfo(c.packageName, 0).versionName } catch (e: Exception) { "?" }
-                val detail = JSONObject().put("msg", msg).put("level", level).put("platform", "android")
-                    .put("model", "${Build.MANUFACTURER} ${Build.MODEL}").put("os", Build.VERSION.RELEASE)
-                    .put("app", app).put("signedIn", Store.loggedIn)
-                val body = JSONObject().put("session", session).put("channel", "android").put("event", msg.substringBefore(':').take(40))
-                    .put("detail", detail.toString())
+                val body = JSONObject().put("device_id", Store.supportCode).put("session", session).put("platform", "android")
+                    .put("model", "${Build.MANUFACTURER} ${Build.MODEL}").put("os_version", Build.VERSION.RELEASE)
+                    .put("app_version", app).put("signed_in", Store.loggedIn)
+                    .put("tag", level).put("event", msg.substringBefore(':').take(40)).put("message", msg)
                 val req = Request.Builder().url(REST_URL).post(body.toString().toRequestBody(JSON))
                     .header("apikey", ANON_KEY).header("Authorization", "Bearer $ANON_KEY")
                     .header("Content-Type", "application/json").header("Prefer", "return=minimal").build()

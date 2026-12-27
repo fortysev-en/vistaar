@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
-  applyShakaRequestFilter, createLicenseRelayPlugin, describeShakaError, fromRelayUrl, licenseHeaders, REQUEST_TYPE,
-  toRelayUrl,
+  applyShakaRequestFilter, createFetchRelayPlugin, createLicenseRelayPlugin, describeShakaError, fromRelayUrl,
+  licenseHeaders, REQUEST_TYPE, toRelayFetchUrl, toRelayUrl,
 } from '../src/shaka'
 
 describe('licenseHeaders', () => {
@@ -93,5 +93,35 @@ describe('createLicenseRelayPlugin', () => {
     })
     const op = plugin(toRelayUrl('https://license.jio.com/widevine'), { body: new ArrayBuffer(0) }) as FakeAbortableOperation
     await expect(op.promise).rejects.toThrow('licence HTTP 403')
+  })
+})
+
+describe('createFetchRelayPlugin', () => {
+  const b64ToBuf = (b64: string) => new TextEncoder().encode(b64).buffer
+
+  it('relays the fetch and resolves with the decoded bytes, uri set to the real url for relative-path resolution', async () => {
+    const calls: string[] = []
+    const plugin = createFetchRelayPlugin({
+      relay: (url) => { calls.push(url); return Promise.resolve({ returnValue: true, status: 200, base64: 'the-manifest' }) },
+      b64ToBuf,
+      AbortableOperation: FakeAbortableOperation as any,
+    })
+    const realUrl = 'https://cdn.jio.com/channel/master.mpd'
+    const op = plugin(toRelayFetchUrl(realUrl)) as FakeAbortableOperation
+    const res: any = await op.promise
+    expect(new TextDecoder().decode(res.data)).toBe('the-manifest')
+    expect(res.uri).toBe(realUrl)
+    expect(res.originalUri).toBe(realUrl)
+    expect(calls).toEqual([realUrl])
+  })
+
+  it('rejects when the relay reports a non-2xx status or an oversized (empty-base64) response', async () => {
+    const plugin = createFetchRelayPlugin({
+      relay: () => Promise.resolve({ returnValue: true, status: 200, base64: '' }),
+      b64ToBuf,
+      AbortableOperation: FakeAbortableOperation as any,
+    })
+    const op = plugin(toRelayFetchUrl('https://cdn.jio.com/channel/master.mpd')) as FakeAbortableOperation
+    await expect(op.promise).rejects.toThrow('relay fetch HTTP 200')
   })
 })

@@ -1,7 +1,7 @@
 package com.vistaar.tv
 
+import android.app.Activity
 import android.view.KeyEvent
-import android.widget.Toast
 
 /** The viewer's own order for the header tabs and the category lists, kept in preferences under "ord.<key>". Hold OK on an item to move it. */
 object Order {
@@ -34,10 +34,10 @@ internal class Mover(private val prev: Int, private val next: Int, private val p
     private var armed = false // the OK press that started it is still down: its repeats and release must not drop the item
 
     /** [held] is true when the OK press that asked for the move is still down (a long press); false when it came from a menu. */
-    fun begin(ctx: android.content.Context, pos: Int, held: Boolean = true): Boolean {
+    fun begin(ctx: Activity, pos: Int, held: Boolean = true): Boolean {
         if (pos < pinned) return false
         on = true; armed = held; cur = pos
-        Toast.makeText(ctx, "Move it, then press OK", Toast.LENGTH_SHORT).show()
+        ctx.toastPill("Move it, then press OK", R.drawable.ic_up)
         changed(pos); lift(); return true
     }
 
