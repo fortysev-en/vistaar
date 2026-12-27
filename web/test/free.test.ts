@@ -30,6 +30,10 @@ describe('parseM3u', () => {
     const t = parseM3u(tamil)!
     expect(t.channels.filter((c) => ids.has(c.id)).length).toBeGreaterThan(30) // same hashing as the main list
   })
+  it('ids match the fixed FNV-1a 64 hash, so a future refactor can\'t silently change existing favourites', () => {
+    const p = parseM3u('#EXTM3U\n#EXTINF:-1 tvg-id="ESPN" group-title="Sports",ESPN\nhttps://x/espn.m3u8\n')!
+    expect(p.channels[0].id).toBe('f' + '883a903a782fd11')
+  })
   it('returns null for an empty or unplayable list', () => {
     expect(parseM3u('#EXTM3U\n')).toBeNull()
     expect(parseM3u('#EXTM3U\n#EXTINF:-1,Yt\nhttps://www.youtube.com/watch?v=1\n')).toBeNull()

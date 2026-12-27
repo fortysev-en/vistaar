@@ -15,8 +15,11 @@ import java.util.Locale
 
 /** Settings: Library, Account, About. Every row does something real; nothing here is a placeholder. */
 class SettingsActivity : Activity() {
-    /** [selected] is set only for the rows of a one-of-many choice: it shows a tick on the chosen row instead of an arrow. */
-    private class Row(val label: String, val desc: String = "", val value: String = "", val kind: Int = 0, val destructive: Boolean = false, val selected: Boolean? = null, val act: (() -> Unit)? = null)
+    /** [selected] is set only for the rows of a one-of-many choice: it shows a tick on the chosen row instead of an arrow.
+     * [toggle] is for a standalone on/off setting: it shows an iOS-style switch instead. [togglePrev] is the value just
+     * before the switch that is about to be rendered, so it can visibly slide instead of just appearing on the new side. */
+    private class Row(val label: String, val desc: String = "", val value: String = "", val kind: Int = 0, val destructive: Boolean = false,
+                       val selected: Boolean? = null, val toggle: Boolean? = null, val togglePrev: Boolean? = null, val act: (() -> Unit)? = null)
     private class Cat(val label: String, val icon: Int, val intro: String, val rows: () -> List<Row>)
 
     private lateinit var cats: List<Cat>
@@ -29,6 +32,7 @@ class SettingsActivity : Activity() {
     private var updateState = ""
     private var signOutState = ""
     private var signingOut = false
+    private var debugModeWas = false
 
     /** Logs this TV out on Jio's side first (so it stops counting against the device limit), then clears the local sign-in. */
     private fun signOut() {
@@ -61,17 +65,18 @@ class SettingsActivity : Activity() {
         super.onCreate(b)
         Store.init(this)
         if (!Store.hasAccess) { startActivity(Intent(this, SplashActivity::class.java)); finish(); return }
+        debugModeWas = Store.debugMode
         val checked = { Store.prefs.getLong("okAt", 0).let { if (it == 0L) "never" else SimpleDateFormat("d MMM, h:mm a", Locale.getDefault()).format(it) } }
         val info = packageManager.getPackageInfo(packageName, 0)
         val jio = Store.loggedIn
         val langSummary = { val l = Store.langs; if (l.isEmpty()) "All" else l.mapNotNull { LANGUAGES[it] }.sorted().let { n -> if (n.size <= 2) n.joinToString(", ") else "${n.size} languages" } }
-        val playlistName = { Store.playlistUrl.let { u -> if (u == Free.DEFAULT) "India (default)" else u.removePrefix("https://").removePrefix("http://").substringAfterLast('/').ifEmpty { u.take(28) } } }
+        val customPlaylistName = { Store.customPlaylistUrl.let { u -> if (u.isEmpty()) "Not set" else Custom.name } }
         cats = listOf(
             Cat("Library", R.drawable.ic_channels, "Keep the channel list and your saved channels tidy.") { listOfNotNull(
                 Row("Refresh channels", if (jio) "Re-check which channels your plan includes" else "Reload the free channel list", if (Catalog.scanning) "Checking ${Catalog.scanned}/${Catalog.all.size}" else if (jio) "Checked ${checked()}" else "", 1) { Catalog.start(true); render() },
                 Row("Languages", "Only channels in these languages are listed", langSummary(), 1) { startActivity(Intent(this, LanguageActivity::class.java)) },
                 Row("Home categories", "Choose which rows Home shows first", Store.genres.let { g -> if (g.isEmpty()) "Default order" else g.take(2).joinToString(", ") { GENRES.getValue(it) } + if (g.size > 2) " +${g.size - 2}" else "" }, 1) { startActivity(Intent(this, LanguageActivity::class.java).putExtra("categories", true)) },
-                Row("Free TV playlist", "Choose a country or paste any M3U link", playlistName(), 1) { startActivity(Intent(this, PlaylistActivity::class.java)) },
+                Row("Custom Playlist M3U", "Paste your own M3U link; it shows under My Playlist", customPlaylistName(), 1) { startActivity(Intent(this, PlaylistActivity::class.java)) },
                 Row("Clear favourites", "Remove every saved channel", "${Catalog.favCount()} saved", 1) { Catalog.clearFavs(); render() },
                 Row("Reset order", "Put the tabs and categories back in their usual order", "", 1) { Order.resetAll(); render() },
                 Row("Clear recently watched", "Resets Home and the remembered audio language of each channel", "", 1) { Catalog.clearRecents(); Store.clearAudioPrefs(); render() }) },
@@ -85,13 +90,14 @@ class SettingsActivity : Activity() {
             Cat("Remote", R.drawable.ic_phone, "Use your phone as a remote and a keyboard.") { listOf(
                 Row("Phone remote", "Navigate and type with your phone", if (RemoteHub.running) "On" else "Off", 1) { startActivity(Intent(this, RemoteActivity::class.java)) }) },
             Cat("About", R.drawable.ic_info, "Share these details if something isn’t working.") { listOfNotNull(
-                Row("Debug mode", "Turn on only if asked, while reporting an issue: sends diagnostic logs so it can be looked into remotely", "", 1, selected = Store.debugMode) { Store.debugMode = !Store.debugMode; render() },
+                Row("Debug mode", "Turn on only if asked, while reporting an issue: sends diagnostic logs so it can be looked into remotely", "", 1, toggle = Store.debugMode, togglePrev = debugModeWas) { debugModeWas = Store.debugMode; Store.debugMode = !Store.debugMode; render() },
                 Row("App version", "", "${info.versionName} (${info.versionCode})", 2),
-                Row("Check for updates", "Looks for a newer Vistaar on GitHub", updateState, 1) { checkUpdate() },
+                Row("Check for updates", "Looks for a newer Vistaar", updateState, 1) { checkUpdate() },
                 Row("Disclaimer", "What Vistaar is and is not", "", 1) { startActivity(Intent(this, DisclaimerActivity::class.java).putExtra("view", true)) },
                 Row("GitHub", "Source code and releases", "fortysev-en/vistaar", 1) { openLink("https://github.com/fortysev-en/vistaar") },
                 Row("Documentation", "Guides and how it works", "fortyseven.dev/projects/vistaar", 1) { openLink("https://fortyseven.dev/projects/vistaar") },
                 Row("Device", "", "${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE}", 2),
+                Row("Device ID", "Share this if you report an issue -- it stays the same for this TV", Store.supportCode, 2),
                 if (jio) Row("Channels on your plan", "", "${Catalog.playableChannels().size} of ${Catalog.all.size}", 2) else null,
                 if (jio) Row("Plan last checked", "", checked(), 2) else null) }
         )
@@ -164,8 +170,11 @@ class SettingsActivity : Activity() {
                     addView(txt(r.label, 24, if (r.destructive) 0xFFFF6B6B.toInt() else N.TEXT, 500, tag = if (r.destructive) null else "p"))
                     if (r.desc.isNotEmpty()) addView(txt(r.desc, 18, N.MUTED, tag = "s"), LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(4) })
                 }, LinearLayout.LayoutParams(0, -2, 1f))
-                if (r.value.isNotEmpty()) addView(txt(r.value, if (r.kind == 2) 20 else 22, N.MUTED, mono = r.kind == 2, tag = "s"), LinearLayout.LayoutParams(-2, -2).apply { marginStart = px(24) })
-                if (r.selected != null) addView(icon(R.drawable.ic_check, 26, N.ACCENT, "a").apply { visibility = if (r.selected) View.VISIBLE else View.INVISIBLE },
+                if (r.value.isNotEmpty()) addView(txt(r.value, if (r.kind == 2) 20 else 22, N.MUTED, mono = r.kind == 2, tag = "s").apply {
+                    maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; maxWidth = px(480)
+                }, LinearLayout.LayoutParams(-2, -2).apply { marginStart = px(24) })
+                if (r.toggle != null) addView(iosSwitch(r.toggle, r.togglePrev ?: r.toggle), LinearLayout.LayoutParams(px(SWITCH_W), px(SWITCH_H)).apply { marginStart = px(14) })
+                else if (r.selected != null) addView(icon(R.drawable.ic_check, 26, N.ACCENT, "a").apply { visibility = if (r.selected) View.VISIBLE else View.INVISIBLE },
                     LinearLayout.LayoutParams(px(26), px(26)).apply { marginStart = px(14) })
                 else if (r.kind == 1) addView(icon(R.drawable.ic_right, 18, N.MUTED, "m"), LinearLayout.LayoutParams(px(18), px(18)).apply { marginStart = px(14) })
                 r.act?.let { a -> setOnClickListener { a() } }

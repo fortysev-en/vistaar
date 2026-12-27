@@ -15,8 +15,23 @@ function randomId(): string {
   return Array.from(a, (b) => ('0' + b.toString(16)).slice(-2)).join('')
 }
 
+/** Short, remote-readable code (e.g. "K3F9-QX2L") -- distinct from [Store.deviceId], which is Jio's own device
+ * identifier. This one is purely for support: shown in Settings > About, and attached to every diagnostic log, so
+ * a report can be matched back to one TV without needing session ids that change on every launch. */
+function randomSupportCode(): string {
+  const a = new Uint8Array(5) // 40 bits -> fits in 8 base-36 digits
+  try { ((window as any).crypto || (window as any).msCrypto).getRandomValues(a) }
+  catch { for (let i = 0; i < a.length; i++) a[i] = Math.floor(Math.random() * 256) } // no crypto on this device
+  let n = 0
+  for (const b of a) n = n * 256 + b
+  const s = n.toString(36).toUpperCase().padStart(8, '0')
+  return s.slice(0, 4) + '-' + s.slice(4)
+}
+
 export const Store = {
   get deviceId(): string { let d = get('deviceId'); if (!d) { d = randomId(); set('deviceId', d) } return d },
+  /** See [randomSupportCode]. */
+  get supportCode(): string { let d = get('supportCode'); if (!d) { d = randomSupportCode(); set('supportCode', d) } return d },
   get sso() { return get('sso') }, get auth() { return get('auth') }, get lb() { return get('lb') }, get refresh() { return get('refresh') },
   get uniqueId() { return get('uniqueId') }, get subscriberId() { return get('subscriberId') }, get uid() { return get('uid') },
   /** [refresh] is stored only when Jio sends a new one. */
@@ -24,9 +39,17 @@ export const Store = {
   get loggedIn() { return this.sso !== '' },
   get freeOnly() { return get('freeOnly') === '1' },
   set freeOnly(v: boolean) { if (v) set('freeOnly', '1'); else del('freeOnly') },
-  /** Ships diagnostic logs to the developer; off unless the user turns it on in Settings while reporting an issue. */
-  get debugMode() { return get('debugMode') === '1' },
-  set debugMode(v: boolean) { if (v) set('debugMode', '1'); else del('debugMode') },
+  /**
+   * Ships diagnostic logs to the developer; off unless the user turns it on in Settings while reporting an issue.
+   * Auto-expires 4h after being turned on, so a user who forgets to turn it back off doesn't ship logs forever.
+   */
+  get debugMode() {
+    if (get('debugMode') !== '1') return false
+    if (Date.now() - Number(get('debugModeAt') || 0) < 4 * 3600_000) return true
+    del('debugMode'); del('debugModeAt')
+    return false
+  },
+  set debugMode(v: boolean) { if (v) { set('debugMode', '1'); set('debugModeAt', String(Date.now())) } else { del('debugMode'); del('debugModeAt') } },
   /** Version of the disclaimer the user accepted (0 = never). */
   get disclaimerV() { return Number(get('disclaimerV') || 0) },
   set disclaimerV(v: number) { set('disclaimerV', String(v)) },
@@ -51,6 +74,19 @@ export const Store = {
 
   get playlistUrl() { return get('playlist') || DEFAULT_PLAYLIST },
   set playlistUrl(v: string) { set('playlist', v) },
+
+  /** The viewer's own M3U link, shown under "My Playlist"; empty means none set. */
+  get customPlaylistUrl() {
+    if (get('customMigrated') !== '1') {
+      const old = get('playlist')
+      if (old && old !== DEFAULT_PLAYLIST) set('customPlaylist', old)
+      set('customMigrated', '1')
+    }
+    return get('customPlaylist')
+  },
+  set customPlaylistUrl(v: string) { set('customPlaylist', v) },
+  get customPlaylistName() { return get('customPlaylistName') },
+  set customPlaylistName(v: string) { set('customPlaylistName', v) },
 
   audioPref(id: string) { return get('aud.' + id) },
   setAudioPref(id: string, v: string) { set('aud.' + id, v) },

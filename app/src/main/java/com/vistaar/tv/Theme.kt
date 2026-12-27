@@ -1,5 +1,6 @@
 package com.vistaar.tv
 
+import android.animation.ValueAnimator
 import android.app.Activity
 import android.app.Dialog
 import android.content.Context
@@ -21,12 +22,16 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewOutlineProvider
+import android.view.ViewTreeObserver
 import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextClock
 import android.widget.TextView
 import android.view.KeyEvent
+import android.view.animation.LinearInterpolator
+import android.view.animation.PathInterpolator
 import androidx.recyclerview.widget.RecyclerView
 import java.text.SimpleDateFormat
 import java.util.Locale
@@ -42,6 +47,11 @@ object N {
     val ACCENT = 0xFF5AA9FF.toInt(); val ACCENT_DK = 0xFF1A64C8.toInt(); val LIVE = 0xFFE5262F.toInt()
     val GLASS = 0x9E16191F.toInt(); val HAIR = 0x14FFFFFF; val SEL = 0x29FFFFFF; val FILL = 0x24FFFFFF
 }
+
+/** Fast ease-out for UI feedback (starts moving immediately, settles gently) -- the ViewPropertyAnimator default,
+ * AccelerateDecelerateInterpolator, is ease-IN-out: it delays the start of the one animation every single d-pad
+ * move triggers. Reused everywhere a view enters, focuses, or confirms, instead of leaving each call on the default. */
+internal val EASE_OUT = PathInterpolator(0.2f, 0f, 0f, 1f)
 
 internal fun Context.px(v: Int): Int = (v * resources.displayMetrics.widthPixels / 1920f).toInt()
 
@@ -71,6 +81,22 @@ internal fun View.clipRound(r: Int) {
 
 internal fun ViewGroup.noClip() { clipChildren = false; clipToPadding = false }
 
+/** Runs [block] once this view's next layout pass has completed, instead of now -- so expensive work that
+    layout triggers (binding a long RecyclerView, say) doesn't eat into an animation's first frames and turn
+    a slide into a stutter that only starts moving once the layout work is done. */
+internal fun View.afterLayout(block: () -> Unit) {
+    viewTreeObserver.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
+        override fun onPreDraw(): Boolean { viewTreeObserver.removeOnPreDrawListener(this); block(); return true }
+    })
+}
+
+/** Fades+slides this view in from [fromDx] px (negative starts off its left edge), deferred past the next
+    layout pass via [afterLayout]. */
+internal fun View.slideIn(fromDx: Int, duration: Long = 260) {
+    translationX = fromDx.toFloat(); alpha = 0f
+    afterLayout { animate().translationX(0f).alpha(1f).setDuration(duration).setInterpolator(PathInterpolator(0.2f, 0.9f, 0.3f, 1f)).start() }
+}
+
 /** Focuses the row at [pos] once this pass's layout has placed it -- for jumping focus to a channel just
     returned from (possibly zapped to) in the player, where the row isn't necessarily the one last focused. */
 internal fun RecyclerView.focusPosition(pos: Int) { if (pos >= 0) post { findViewHolderForAdapterPosition(pos)?.itemView?.requestFocus() } }
@@ -80,7 +106,78 @@ internal fun fmt(t: Long): String = clockFmt.format(t)
 
 internal fun langName(id: Int) = if (id < 0) Free.catName(id) else LANGUAGES[id] ?: "Other"
 
+/** A quick scale bounce, for a view that stays visible either way (the hero's single favourite icon just swaps
+ * between outline/filled) and so can't use [favPulse]'s show/hide animation. */
+internal fun View.pop() {
+    animate().cancel(); scaleX = 0.7f; scaleY = 0.7f
+    animate().scaleX(1.15f).scaleY(1.15f).setDuration(120).setInterpolator(EASE_OUT)
+        .withEndAction { animate().scaleX(1f).scaleY(1f).setDuration(100).setInterpolator(EASE_OUT).start() }.start()
+}
+
+/** An iOS-style on/off switch: a pill track that tints accent when on, with a white knob that slides to the
+ * side matching the value. [wasOn] is the value just before this toggle (default: no animation, i.e. settled) --
+ * since settings rows are rebuilt from scratch on every render, a fresh knob can still look like it slid by
+ * starting at the old side and animating to the new one instead of simply appearing there. */
+internal const val SWITCH_W = 64; internal const val SWITCH_H = 36
+
+internal fun Context.iosSwitch(on: Boolean, wasOn: Boolean = on): FrameLayout {
+    val w = px(SWITCH_W); val h = px(SWITCH_H); val knob = px(28); val pad = (h - knob) / 2; val travel = (w - knob - 2 * pad).toFloat()
+    val handle = View(this).apply { background = rr(Color.WHITE, knob / 2); translationX = if (wasOn) travel else 0f }
+    // addView(view, params) below replaces whatever layoutParams is set here -- the real size comes from the
+    // LinearLayout.LayoutParams(px(SWITCH_W), px(SWITCH_H)) the caller must pass, not from this one.
+    return FrameLayout(this).apply {
+        background = rr(if (on) N.ACCENT else N.INK2, h / 2)
+        addView(handle, FrameLayout.LayoutParams(knob, knob, Gravity.CENTER_VERTICAL or Gravity.START).apply { marginStart = pad })
+        if (wasOn != on) handle.animate().translationX(if (on) travel else 0f).setDuration(160).start()
+    }
+}
+
+/** A noticeable pop + fade when a favourite star is toggled, instead of just flipping visibility. */
+internal fun View.favPulse(fav: Boolean) {
+    animate().cancel()
+    if (fav) {
+        visibility = View.VISIBLE; alpha = 0f; scaleX = 0.3f; scaleY = 0.3f
+        animate().alpha(1f).scaleX(1.35f).scaleY(1.35f).setDuration(140).setInterpolator(EASE_OUT)
+            .withEndAction { animate().scaleX(1f).scaleY(1f).setDuration(120).setInterpolator(EASE_OUT).start() }.start()
+    } else {
+        animate().scaleX(0.3f).scaleY(0.3f).alpha(0f).setDuration(140).setInterpolator(EASE_OUT)
+            .withEndAction { visibility = View.GONE; alpha = 1f; scaleX = 1f; scaleY = 1f }.start()
+    }
+}
+
+/** A short on-brand confirmation pill (optionally icon + words), the way Netflix/Prime confirm "Added to My List"
+ * -- a star alone (or a plain system Toast) is easy for an older viewer sitting across the room to miss; a clear
+ * word at the bottom of the screen isn't. Inverted, same as the app's own focus skin (white fill, dark ink text,
+ * accent dialled down for contrast): stands out against the dark ground far more than another dark panel would. */
+internal fun Activity.toastPill(text: String, iconRes: Int? = null, iconColor: Int = N.INK) {
+    val root = findViewById<ViewGroup>(android.R.id.content)
+    val card = LinearLayout(this).apply {
+        gravity = Gravity.CENTER_VERTICAL; background = rr(N.TEXT, px(32))
+        setPadding(px(30), px(20), px(36), px(20))
+        if (iconRes != null) addView(icon(iconRes, 32, iconColor), LinearLayout.LayoutParams(px(32), px(32)).apply { marginEnd = px(18) })
+        addView(txt(text, 26, N.INK, 600))
+    }
+    val wrap = FrameLayout(this).apply {
+        noClip(); alpha = 0f; translationY = px(24).toFloat()
+        addView(card, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = px(96) })
+    }
+    root.addView(wrap, FrameLayout.LayoutParams(-1, -1))
+    wrap.animate().alpha(1f).translationY(0f).setDuration(180).setInterpolator(EASE_OUT).withEndAction {
+        wrap.postDelayed({ wrap.animate().alpha(0f).translationY(-px(14).toFloat()).setDuration(220).setInterpolator(EASE_OUT).withEndAction { root.removeView(wrap) }.start() }, 1300)
+    }.start()
+}
+
+internal fun Activity.favToast(fav: Boolean) =
+    toastPill(if (fav) "Added to Favourites" else "Removed from Favourites", if (fav) R.drawable.ic_star else R.drawable.ic_star_outline, if (fav) N.ACCENT_DK else N.INK)
+
 // ------------------------------------------------------------------ focus
+
+/** The shared focus-scale pop (zoom + lift), used by every focus/selection state in the app: one place to carry
+ * the easing fix instead of four near-identical copies that had each quietly inherited the wrong default. */
+internal fun View.focusScale(on: Boolean, scale: Float) {
+    animate().scaleX(if (on) scale else 1f).scaleY(if (on) scale else 1f).translationZ(if (on) 24f else 0f)
+        .setInterpolator(EASE_OUT).setStartDelay(0).setDuration(120).start()
+}
 
 /** Idle fill, white fill with dark text when focused, slight zoom: the focus state for buttons and rows. */
 internal fun View.focusSkin(radius: Int, idle: Int, scale: Float = 1.03f) {
@@ -89,7 +186,7 @@ internal fun View.focusSkin(radius: Int, idle: Int, scale: Float = 1.03f) {
     setOnFocusChangeListener { v, f ->
         v.background = rr(if (f) N.TEXT else idle, radius)
         recolor(v, f)
-        v.animate().scaleX(if (f) scale else 1f).scaleY(if (f) scale else 1f).translationZ(if (f) 24f else 0f).setStartDelay(0).setDuration(120).start()
+        v.focusScale(f, scale)
     }
 }
 
@@ -122,7 +219,7 @@ internal fun View.ringOnFocus(ctx: Context, radius: Int, scale: Float = 1.06f) {
     isFocusable = true; isClickable = true
     setOnFocusChangeListener { v, f ->
         v.background = if (f) rr(N.BG, radius + ctx.px(8), N.TEXT, ctx.px(4)) else null
-        v.animate().scaleX(if (f) scale else 1f).scaleY(if (f) scale else 1f).translationZ(if (f) 24f else 0f).setStartDelay(0).setDuration(120).start()
+        v.focusScale(f, scale)
     }
 }
 
@@ -151,7 +248,7 @@ internal fun LinearLayout.paintCat(radius: Int, on: Boolean, focused: Boolean) {
     background = rr(if (focused) N.TEXT else if (on) N.SEL else Color.TRANSPARENT, radius)
     (getChildAt(0) as TextView).setTextColor(if (focused) N.INK else if (on) N.TEXT else N.MUTED)
     (getChildAt(1) as TextView).setTextColor(if (focused) N.INK2 else N.DIM)
-    animate().scaleX(if (focused) 1.02f else 1f).scaleY(if (focused) 1.02f else 1f).translationZ(if (focused) 24f else 0f).setStartDelay(0).setDuration(120).start()
+    focusScale(focused, 1.02f)
 }
 
 // ------------------------------------------------------------------ small custom views
@@ -208,26 +305,53 @@ class ArtView(c: Context, style: Int = 0) : View(c) {
         Pal(intArrayOf(0xFF2A0D14.toInt(), 0xFF14060A.toInt()), null,
             listOf(Orb(.7f, .5f, .4f, 0xB3FF9628.toInt()), Orb(.25f, .7f, .3f, 0x80C8285A.toInt())))
     )
+    private class Layer(val base: Shader, val orbShaders: List<Triple<Shader, Float, Float>>, val orbR: List<Float>)
     private var idx = ((style % 8) + 8) % 8
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private var base: Shader? = null
-    private var orbShaders: List<Triple<Shader, Float, Float>> = emptyList()
-    private var orbR: List<Float> = emptyList()
+    private var layer: Layer? = null
+    private var prevLayer: Layer? = null
+    private var cross = 1f // 0 = fully prevLayer, 1 = fully layer
+    private var fader: ValueAnimator? = null
 
-    fun setStyle(s: Int) { val n = ((s % 8) + 8) % 8; if (n != idx) { idx = n; build(); invalidate() } }
-    override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) { build() }
+    /** Previously an instant cut; this fires on every row-browse (backdrop/preview follows focus), so the
+     * channel changing feels like one continuous scene instead of flashing between hero/preview artwork. */
+    fun setStyle(s: Int) {
+        val n = ((s % 8) + 8) % 8
+        if (n == idx) return
+        idx = n
+        if (width > 0) crossTo(build())
+    }
+    // A tab kept alive off-screen (see PhoneNav) collapses to 0x0 rather than being torn down, which a gradient
+    // sized off width/height can't build from -- nothing to draw at that size anyway, so just wait for a real one.
+    override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) { if (w <= 0 || h <= 0) return; layer = build(); prevLayer = null; cross = 1f }
 
-    private fun build() {
-        if (width == 0) return
+    private fun crossTo(next: Layer) {
+        prevLayer = layer; layer = next; cross = 0f
+        fader?.cancel()
+        fader = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 180; interpolator = LinearInterpolator() // a colour crossfade wants a constant blend rate
+            addUpdateListener { cross = it.animatedValue as Float; invalidate() }
+            start()
+        }
+    }
+
+    private fun build(): Layer {
         val p = pals[idx]; val w = width.toFloat(); val h = height.toFloat()
-        base = LinearGradient(0f, 0f, 0f, h, p.colors, p.pos, Shader.TileMode.CLAMP)
-        orbR = p.orbs.map { it.r * w }
-        orbShaders = p.orbs.map { o -> Triple(RadialGradient(o.x * w, o.y * h, o.r * w, o.color, o.color and 0x00FFFFFF, Shader.TileMode.CLAMP), o.x * w, o.y * h) }
+        val base = LinearGradient(0f, 0f, 0f, h, p.colors, p.pos, Shader.TileMode.CLAMP)
+        val orbR = p.orbs.map { it.r * w }
+        val orbShaders = p.orbs.map { o -> Triple(RadialGradient(o.x * w, o.y * h, o.r * w, o.color, o.color and 0x00FFFFFF, Shader.TileMode.CLAMP), o.x * w, o.y * h) }
+        return Layer(base, orbShaders, orbR)
+    }
+
+    private fun drawLayer(canvas: Canvas, l: Layer, alpha: Int) {
+        paint.alpha = alpha
+        paint.shader = l.base; canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
+        l.orbShaders.forEachIndexed { i, (s, x, y) -> paint.shader = s; canvas.drawCircle(x, y, l.orbR[i], paint) }
     }
 
     override fun onDraw(canvas: Canvas) {
-        paint.shader = base; canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
-        orbShaders.forEachIndexed { i, (s, x, y) -> paint.shader = s; canvas.drawCircle(x, y, orbR[i], paint) }
+        if (cross < 1f) prevLayer?.let { drawLayer(canvas, it, 255) }
+        layer?.let { drawLayer(canvas, it, (cross * 255).toInt().coerceIn(0, 255)) }
     }
 }
 
@@ -237,14 +361,18 @@ class LogoBox(private val ctx: Context, size: Int, radius: Int, fill: Int = 0xFF
     private val ini = ctx.txt("", size / 3, N.TEXT, 700).apply { gravity = Gravity.CENTER }
     /** Small gold crown in the corner for premium channels. */
     private val crown = ImageView(ctx).apply { setImageResource(R.drawable.ic_crown); setColorFilter(0xFFF5B83D.toInt()); visibility = View.GONE }
+    /** Small lock in the other corner for channels Jio confirmed aren't part of this plan. */
+    private val lock = ImageView(ctx).apply { setImageResource(R.drawable.ic_lock); setColorFilter(0xFFB0B4BD.toInt()); visibility = View.GONE }
     init {
         background = rr(fill, ctx.px(radius))
         addView(ini, LayoutParams(-1, -1)); addView(img, LayoutParams(-1, -1))
         val c = ctx.px((size / 3).coerceIn(16, 32))
         addView(crown, LayoutParams(c, c, Gravity.TOP or Gravity.END).apply { setMargins(0, ctx.px(2), ctx.px(2), 0) })
+        addView(lock, LayoutParams(c, c, Gravity.BOTTOM or Gravity.END).apply { setMargins(0, 0, ctx.px(2), ctx.px(2)) })
     }
     fun bind(ch: Channel) {
         crown.visibility = if (ch.premium) View.VISIBLE else View.GONE
+        lock.visibility = if (Catalog.isNoPlan(ch.id)) View.VISIBLE else View.GONE
         ini.text = ch.name.split(' ').filter { it.isNotEmpty() }.take(2).joinToString("") { it.first().uppercase() }
         ini.visibility = View.VISIBLE
         Images.load(img, ch.logo) { shown -> if (shown) ini.visibility = View.GONE }
@@ -403,7 +531,7 @@ internal fun Activity.goTo(cls: Class<*>) {
     if (cls == this::class.java) return
     val i = Intent(this, cls)
     if (cls == HomeActivity::class.java) i.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-    startActivity(i); overridePendingTransition(0, 0)
+    startActivity(i)
     if (this !is HomeActivity) finish()
 }
 
@@ -411,8 +539,10 @@ internal fun Activity.goTo(cls: Class<*>) {
 internal fun navTabs(): List<Pair<String, Class<out Activity>>> {
     val jio = Store.loggedIn
     val tabs: List<Pair<String, Class<out Activity>>> = listOf("Home" to HomeActivity::class.java, "Jio TV" to LiveTvActivity::class.java, "Free TV" to FreeTvActivity::class.java,
-        "HD" to HdTvActivity::class.java, "Guide" to GuideActivity::class.java, "Favourites" to FavoritesActivity::class.java)
-    return Order.arrange(tabs.filter { jio || it.second != LiveTvActivity::class.java && it.second != GuideActivity::class.java }, "tabs") { it.first }
+        "HD" to HdTvActivity::class.java, "Guide" to GuideActivity::class.java, "Favourites" to FavoritesActivity::class.java, Custom.name to CustomTvActivity::class.java)
+    // Ordered (and saved below) by each tab's class, not its label -- My Playlist's label changes with the
+    // viewer's own playlist name, and a renamed tab shouldn't lose its place or reset to the end.
+    return Order.arrange(tabs.filter { jio || it.second != LiveTvActivity::class.java && it.second != GuideActivity::class.java }, "tabs") { it.second.simpleName }
 }
 
 /** The tab to open on: the one chosen in Settings, or Home while that one isn't available (Jio TV and Guide when signed out). */
@@ -421,8 +551,8 @@ internal fun startTab(): Pair<String, Class<out Activity>> = navTabs().firstOrNu
 /** Logo, pill navigation, and on the right: scan status, clock, refresh and settings. Identical on every main screen. */
 class Header(private val a: Activity, private val current: Class<*>) {
     val view = FrameLayout(a)
-    private val status = a.txt("", 18, N.MUTED, mono = true)
     private val refresh: View
+    private var customLabel: TextView? = null
     val firstFocus: View
 
     init {
@@ -437,8 +567,12 @@ class Header(private val a: Activity, private val current: Class<*>) {
             val on = target == current
             return LinearLayout(a).apply {
                 gravity = Gravity.CENTER; focusSkin(a.px(26), if (on) N.SEL else Color.TRANSPARENT, 1.04f)
-                if (label != null) { setPadding(a.px(22), 0, a.px(22), 0); addView(a.txt(label, 22, if (on) N.TEXT else N.MUTED, 500, tag = if (on) "p" else "s")) }
-                else addView(a.icon(iconRes, 24, if (on) N.TEXT else N.MUTED, if (on) "p" else "m"), LinearLayout.LayoutParams(a.px(24), a.px(24)))
+                if (label != null) {
+                    setPadding(a.px(22), 0, a.px(22), 0)
+                    val tv = a.txt(label, 22, if (on) N.TEXT else N.MUTED, 500, tag = if (on) "p" else "s")
+                    if (target == CustomTvActivity::class.java) customLabel = tv
+                    addView(tv)
+                } else addView(a.icon(iconRes, 24, if (on) N.TEXT else N.MUTED, if (on) "p" else "m"), LinearLayout.LayoutParams(a.px(24), a.px(24)))
                 setOnClickListener { a.goTo(target) }
             }
         }
@@ -454,13 +588,20 @@ class Header(private val a: Activity, private val current: Class<*>) {
                 Order.save("tabs", (1 until childCount).mapNotNull { names[getChildAt(it)] }); v.requestFocus()
             }, { }, a.px(26), { getChildAt(it) })
             navTabs().forEach { (l, c) ->
-                val v = item(l, 0, c); names[v] = l
+                val v = item(l, 0, c); names[v] = c.simpleName
                 v.setOnLongClickListener { mover.begin(a, indexOfChild(v)) }
                 v.setOnKeyListener { _, code, e -> mover.key(indexOfChild(v), code, e) }
                 addView(v, LinearLayout.LayoutParams(-2, a.px(52)).apply { marginStart = a.px(4) })
             }
         }
-        view.addView(nav, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
+        // Logo (320) and clock/refresh/settings (700) are pinned left/right in a 1920-wide design; cap the tab
+        // bar to the remaining 900 so a growing tab count scrolls (and auto-scrolls to focus) instead of
+        // sliding a tab off-screen behind the right-side icons.
+        val navScroll = HorizontalScrollView(a).apply {
+            isHorizontalScrollBarEnabled = false; overScrollMode = View.OVER_SCROLL_NEVER; clipToPadding = false
+            addView(nav, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
+        }
+        view.addView(navScroll, FrameLayout.LayoutParams(a.px(900), -2, Gravity.CENTER))
         firstFocus = nav.getChildAt(1)
 
         fun circle(res: Int, desc: String, click: () -> Unit) = FrameLayout(a).apply {
@@ -474,7 +615,6 @@ class Header(private val a: Activity, private val current: Class<*>) {
         }
         view.addView(LinearLayout(a).apply {
             gravity = Gravity.CENTER_VERTICAL or Gravity.END; noClip()
-            addView(status, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = a.px(20) })
             addView(clock, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = a.px(20) })
             addView(refresh, LinearLayout.LayoutParams(a.px(52), a.px(52)).apply { marginEnd = a.px(12) })
             addView(circle(R.drawable.ic_settings, "Settings") { a.goTo(SettingsActivity::class.java) }, LinearLayout.LayoutParams(a.px(52), a.px(52)))
@@ -484,12 +624,11 @@ class Header(private val a: Activity, private val current: Class<*>) {
 
     /** Call from the screen's catalogue listener. */
     fun update() {
+        customLabel?.text = Custom.name // the viewer can rename their playlist without restarting the app
         if (!Api.sessionExpired) expiryShown = false
         else if (!expiryShown) view.post { if (!a.isFinishing && Api.sessionExpired && !expiryShown) a.askSignIn() }
-        status.text = if (Catalog.scanning) "Checking ${Catalog.scanned}/${Catalog.all.size}" else ""
-        status.visibility = if (Catalog.scanning) View.VISIBLE else View.GONE
         refresh.animate().cancel()
-        if (Catalog.scanning) refresh.animate().rotationBy(360f).setDuration(900).withEndAction { if (Catalog.scanning) update() }.start()
+        if (Catalog.scanning) refresh.animate().rotationBy(360f).setDuration(900).setInterpolator(LinearInterpolator()).withEndAction { if (Catalog.scanning) update() }.start()
         else refresh.rotation = 0f
     }
 

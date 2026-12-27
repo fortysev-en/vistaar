@@ -3,12 +3,26 @@
 *{box-sizing:border-box}
 html,body{margin:0;width:1920px;height:1080px;overflow:hidden;background:var(--bg);color:var(--text);font-family:Roboto,"Helvetica Neue",Arial,sans-serif}
 #app{position:relative;width:1920px;height:1080px;overflow:hidden}
-.screen{position:absolute;left:0;top:0;width:1920px;height:1080px;overflow:hidden;background:var(--bg)}
+/* Every screen fades+settles in on mount instead of cutting in -- mirrors the Android app's activity_open_enter. */
+.screen{position:absolute;left:0;top:0;width:1920px;height:1080px;overflow:hidden;background:var(--bg);animation:screenin .22s cubic-bezier(.2,.9,.3,1) both}
+@keyframes screenin{from{opacity:0;transform:scale(1.03)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.screen{animation-duration:.01s}}
+/* Real Tizen hardware spans a wide range of GPUs (Samsung's own docs: Chromium M47-M130 depending on model), and
+   animating opacity+transform on a full 1920x1080 layer -- on top of a heavy screen's own DOM build -- can turn
+   a 220ms settle into a multi-second stall there. Cut it to instant on Tizen specifically; Android and webOS keep it. */
+.tizen .screen{animation:none}
+/* DRM-protected video goes black (decodes fine, audio plays, no picture) when the video element or any ancestor
+   with a stacking context carries a CSS transform -- a documented condition for secure/hardware video paths
+   (e.g. Widevine) on embedded TV browsers. The player screen's own root div is .player's <video> parent, and
+   .screen's mount animation above puts a transform on exactly that div, so it must never animate. */
+.screen.player{animation:none}
 .ic{display:inline-flex;align-items:center;justify-content:center;flex:none}.ic svg{display:block}
 .mono{font-family:"Roboto Mono",Consolas,monospace}
 .hide{display:none!important}
 
-[data-f]{transition:transform .12s ease,background-color .12s ease;outline:none}
+/* Fast ease-out, not the browser's default ease-in-out: the one animation every single d-pad move triggers
+   shouldn't delay its start. Mirrors Theme.kt's EASE_OUT on the Android app. */
+[data-f]{transition:transform .12s cubic-bezier(.2,0,0,1),background-color .12s cubic-bezier(.2,0,0,1);outline:none}
 .focus.pill,.focus.row,.focus.key,.focus.cat,.focus.btn,.focus.chip,.focus.srow,.focus.sitem,.focus.popt,.focus.bigbtn{background:var(--text);color:var(--ink);transform:scale(1.03)}
 .focus .p{color:var(--ink)!important}.focus .s{color:var(--ink2)!important}.focus .a{color:var(--accent-dk)!important}.focus .m{color:var(--ink2)!important}
 .card.focus{box-shadow:0 0 0 4px var(--text),0 0 0 10px var(--bg);transform:scale(1.06);z-index:2}
@@ -67,14 +81,29 @@ html,body{margin:0;width:1920px;height:1080px;overflow:hidden;background:var(--b
 .hero .ht{display:flex;align-items:center;margin-top:22px;font:18px "Roboto Mono",Consolas,monospace;color:var(--muted)}.hero .ht .bar{width:400px;height:6px;margin:0 20px}
 .hero .hb{display:flex;align-items:center;margin-top:32px}.hero .hb .btn{margin-right:20px}
 .homebg{position:absolute;left:0;top:0;width:1920px;height:1080px}
+.herobg{position:absolute;left:0;top:0;width:1920px;height:1080px;opacity:0;transition:opacity .18s linear}.herobg.on{opacity:1}
 .hscroll{position:absolute;left:0;top:0;width:1920px;height:1080px;overflow:hidden}
 .hcol{position:absolute;left:0;top:0;width:1920px;padding-top:218px;padding-bottom:80px;transition:transform .2s ease}
-.sec{margin-bottom:28px}.sec h2{font-size:30px;font-weight:600;margin:0 0 12px 96px}.strip{display:flex;padding:8px 96px 12px;overflow:visible}.strip .card{margin-right:32px}
-.card{position:relative;flex:none;width:400px;height:225px;border-radius:16px;overflow:hidden;background:var(--surface2)}
+/* Home's category rows are uncapped (a genre can hold 300+ channels), each channel its own .card -- that's
+   thousands of resident DOM nodes with eager layout/paint cost on weaker TV hardware, most never on screen at
+   once. content-visibility:auto (Samsung's own TV memory guide recommends exactly this for offscreen content)
+   skips layout/paint/compositing for a .card or .sec until it's near the viewport; contain-intrinsic-size keeps
+   scrolling and our own rect-based focus search correct by reserving its real size up front. */
+.sec{margin-bottom:28px;content-visibility:auto;contain-intrinsic-size:1920px 315px}.sec h2{font-size:30px;font-weight:600;margin:0 0 12px 96px}.strip{display:flex;padding:8px 96px 12px;overflow:visible}.strip .card{margin-right:32px}
+.card{position:relative;flex:none;width:400px;height:225px;border-radius:16px;overflow:hidden;background:var(--surface2);content-visibility:auto;contain-intrinsic-size:400px 225px}
 .card .shade{position:absolute;left:0;right:0;top:0;bottom:0;background:linear-gradient(180deg,rgba(7,8,10,0) 40%,rgba(7,8,10,.85))}
 .card .tl{position:absolute;left:16px;top:16px}.card .foot{position:absolute;left:16px;right:16px;bottom:14px;display:flex;align-items:center}
 .card .foot .t{margin-left:14px;min-width:0}.card .foot .a1{font-size:22px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.card .foot .a2{font-size:18px;color:var(--text2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .card .star{position:absolute;right:14px;top:14px;color:var(--accent)}
+/* Android's LogoTile (Favourites row + genre rows): a plain logo tile with title/sub below, not the gradient-art
+ * card above -- overrides everything .card sets since .logotile always loses the size/position war otherwise. */
+.card.logotile{width:260px;height:190px;border-radius:0;overflow:visible;background:none;display:flex;flex-direction:column;content-visibility:auto;contain-intrinsic-size:260px 190px}
+.card.logotile .tilebox{position:relative;width:260px;height:146px;border-radius:16px;background:var(--surface2);overflow:hidden}
+.card.logotile .tilebox .logo{width:100% !important;height:100% !important;border-radius:0;background:transparent;padding:18px 16px;box-sizing:border-box;font-size:44px}
+.card.logotile .star{position:absolute;right:10px;top:10px;color:var(--accent)}
+.card.logotile .t{margin-top:12px}
+.card.logotile .a1{font-size:20px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card.logotile .a2{font-size:18px;color:var(--muted);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .grid{position:absolute;left:96px;right:96px;top:170px;bottom:40px;overflow:hidden}.gridin{display:flex;flex-wrap:wrap;padding:8px}.gridin .card{margin:0 32px 32px 0}
 
 .set-side{position:absolute;left:0;top:0;width:640px;height:1080px;background:var(--surface2)}
@@ -82,12 +111,16 @@ html,body{margin:0;width:1920px;height:1080px;overflow:hidden;background:var(--b
 .sitem{height:68px;margin-bottom:6px;padding:0 20px;border-radius:14px;display:flex;align-items:center;font-size:22px;font-weight:500;color:var(--muted)}.sitem .ic{margin-right:18px}.sitem .chev{margin-left:auto}
 .sitem.on{background:var(--sel);color:var(--text)}
 .backp{position:absolute;left:96px;top:54px;height:52px;padding:0 22px 0 16px;border-radius:26px;display:flex;align-items:center;background:var(--surface);color:var(--text2);font-size:20px;font-weight:500}.backp .ic{margin-right:8px}
-.set-main{position:absolute;left:736px;top:150px;right:96px;bottom:54px;overflow:hidden}.set-main h1{font-size:36px;font-weight:600;margin:0}.set-main .intro{font-size:22px;color:var(--muted);margin:8px 0 28px;max-width:880px;line-height:1.25}
+.set-main{position:absolute;left:736px;top:150px;right:96px;bottom:54px;display:flex;flex-direction:column;overflow:hidden}.set-main h1{font-size:36px;font-weight:600;margin:0;flex:none}.set-main .intro{font-size:22px;color:var(--muted);margin:8px 0 28px;max-width:880px;line-height:1.25;flex:none}
+/* The row list (About's wordmark footer included) can run longer than the panel; it scrolls on its own, with
+   each row's own vfocus handler (settings.ts) keeping the focused one in view. */
+.set-rows{flex:1;overflow-y:auto}
 /* 18px side margin: .set-main clips at its own edge and srow used to fill its full width with none, so the
    focus scale(1.03) (growing a ~1088px-wide row by ~16px per side) had nowhere to go but straight into the clip. */
 .srow{min-height:92px;margin:0 18px 8px;padding:14px 28px;border-radius:16px;display:flex;align-items:center;background:var(--surface)}.srow .l{flex:1}.srow .lb{font-size:24px;font-weight:500}.srow .ds{font-size:18px;color:var(--muted);margin-top:4px}
-.srow .v{margin-left:24px;font-size:22px;color:var(--muted)}.srow .v.mono{font-size:20px;font-family:"Roboto Mono",Consolas,monospace}.srow .chev{margin-left:14px;color:var(--muted)}.srow.bad .lb{color:#ff6b6b}
+.srow .v{margin-left:24px;font-size:22px;color:var(--muted);max-width:420px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.srow .v.mono{font-size:20px;font-family:"Roboto Mono",Consolas,monospace}.srow .chev{margin-left:14px;color:var(--muted)}.srow.bad .lb{color:#ff6b6b}
 .focus.srow .v,.focus.srow .ds,.focus.srow .chev{color:var(--ink2)}
+.about-foot{margin:36px 0 0 26px}.about-foot .af-url{font-size:22px;color:var(--text2);margin-top:14px}
 
 .player{background:#000}.player video{position:absolute;left:0;top:0;width:100%;height:100%;background:#000;object-fit:contain}
 .hud{position:absolute;left:0;top:0;width:1920px;height:1080px;transition:opacity .3s}.hud .grad{position:absolute;left:0;right:0;bottom:0;height:620px;background:linear-gradient(180deg,rgba(0,0,0,0),rgba(0,0,0,.62),rgba(0,0,0,.9))}
@@ -96,7 +129,10 @@ html,body{margin:0;width:1920px;height:1080px;overflow:hidden;background:var(--b
 .hud .ptime{display:flex;align-items:center;width:1500px;margin-top:26px;font:20px "Roboto Mono",Consolas,monospace;color:var(--text2)}.hud .ptime .bar{flex:1;height:6px;margin:0 20px}
 .hud .ctl{display:flex;align-items:center;margin-top:26px}.hud .ctl .btn{margin-right:16px}.hud .tip{font-size:18px;color:var(--muted);margin-top:22px}
 .hud .close{position:absolute;left:96px;top:54px}
-.panel{position:absolute;right:96px;top:54px;bottom:54px;width:600px;border-radius:24px;background:rgba(22,25,31,.92);border:1px solid var(--hair);padding:40px 34px 30px;overflow:hidden}.panel h3{font-size:36px;font-weight:600;margin:0 0 24px 6px}
+.panel{position:absolute;right:96px;top:54px;bottom:54px;width:600px;border-radius:24px;background:rgba(22,25,31,.92);border:1px solid var(--hair);padding:40px 34px 30px;overflow:hidden;transition:opacity .22s cubic-bezier(.2,.9,.3,1),transform .22s cubic-bezier(.2,.9,.3,1)}.panel h3{font-size:36px;font-weight:600;margin:0 0 24px 6px}
+/* .hud is a full 1920x1080 layer, same GPU-layer cost as .screen above -- same Tizen-only cut. .panel is smaller
+   but shares the pattern (and the same forced-reflow entrance in player.ts), so it gets the same treatment. */
+.tizen .hud,.tizen .panel{transition:none}
 .popt{height:72px;margin-bottom:8px;padding:0 20px;border-radius:14px;display:flex;align-items:center}.popt .l{flex:1}.popt .a1{font-size:22px;font-weight:600}.popt .a2{font-size:18px;color:var(--muted)}.popt .ic{color:var(--accent)}
 .errcard{position:absolute;left:0;top:0;width:1920px;height:1080px;background:rgba(7,8,10,.95);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}.errcard .wi{width:120px;height:120px;border-radius:60px;background:var(--surface);display:flex;align-items:center;justify-content:center;color:var(--muted)}
 .errcard h2{font-size:40px;font-weight:600;margin:32px 0 0}.errcard p{font-size:22px;line-height:1.3;color:var(--muted);width:760px;margin:14px 0 0;white-space:pre-line}.errcard .bs{display:flex;margin-top:40px}.errcard .bs .btn{margin:0 10px}
@@ -121,8 +157,8 @@ html,body{margin:0;width:1920px;height:1080px;overflow:hidden;background:var(--b
 
 .dlg-bg{position:absolute;left:0;top:0;width:1920px;height:1080px;background:rgba(0,0,0,.7);z-index:20;display:flex;align-items:center;justify-content:center}.dlg{width:760px;border-radius:24px;background:var(--surface);border:1px solid rgba(255,255,255,.1);padding:44px 48px 40px}
 .dlg h3{font-size:36px;font-weight:600;margin:0}.dlg p{font-size:22px;color:var(--muted);margin:10px 0 32px;line-height:1.3}.dlg .bs{display:flex}.dlg .bs .btn{flex:1;margin-left:16px}.dlg .bs .btn:first-child{margin-left:0}
-.kb{display:flex;flex-wrap:wrap;margin-right:-12px}.kb .key{width:calc(16.666% - 12px);height:68px;font-size:28px}.kb .key.sm{font-size:22px}.kb .key.w2{width:calc(33.333% - 12px)}
-.qbox{height:88px;border-radius:20px;background:var(--surface);border:2px solid rgba(90,169,255,.6);display:flex;align-items:center;padding:0 24px;font-size:36px;font-weight:500}.qbox .ph{color:var(--dim);font-size:30px}.qbox .caret{width:3px;height:40px;background:var(--accent);margin-left:4px}
+.kb{display:flex;flex-wrap:wrap;margin-right:-12px}.kb .key{width:calc(16.666% - 12px);height:68px;font-size:28px}.kb .key.sm{font-size:22px}.kb .key.w2{width:calc(33.333% - 12px)}.kb .key.on{background:var(--sel)}
+.qbox{height:88px;border-radius:20px;background:var(--surface);border:2px solid rgba(90,169,255,.3);display:flex;align-items:center;padding:0 24px;font-size:36px;font-weight:500}.qbox .ph{color:var(--dim);font-size:30px}.qbox .caret{width:3px;height:40px;background:var(--accent);margin-left:4px}.qbox.on{border-color:var(--accent)}
 /* a focused item that is also the "open" one keeps the white focus fill */
 .pill.on.focus,.cat.on.focus,.sitem.on.focus,.chip.on.focus,.tab.on.focus{background:var(--text);color:var(--ink)}
 .kb.tight .key{height:54px;margin-bottom:8px;font-size:24px}.kb.tight .key.sm{font-size:20px}
@@ -165,10 +201,12 @@ html,body{margin:0;width:1920px;height:1080px;overflow:hidden;background:var(--b
 .shalo{position:absolute;left:50%;top:50%;width:1200px;height:1200px;margin:-600px 0 0 -600px;background:radial-gradient(circle,rgba(90,169,255,.22) 0%,rgba(90,169,255,.06) 40%,rgba(90,169,255,0) 68%);animation:shalo 2.4s cubic-bezier(.2,.9,.3,1) both}
 .smark{position:relative;width:168px;height:168px;animation:smark .9s cubic-bezier(.2,.9,.3,1) both}
 .sname{position:relative;margin-top:36px;font-size:112px;line-height:130px;font-weight:700;letter-spacing:-.025em;padding:0 12px;color:var(--text);background:linear-gradient(100deg,var(--text) 42%,#8cc4ff 50%,var(--text) 58%) 100% 0/300% 100% no-repeat;-webkit-background-clip:text;-webkit-text-fill-color:transparent;animation:sword .8s cubic-bezier(.2,.9,.3,1) .35s both,sshine 1.1s cubic-bezier(.4,0,.2,1) 1.15s forwards}
-.sload{position:absolute;left:50%;bottom:180px;width:240px;height:4px;margin-left:-120px;border-radius:2px;background:rgba(255,255,255,.14)}
+.stag{position:relative;margin-top:18px;font-size:26px;color:var(--muted);opacity:0;animation:smaker .7s ease .55s both}
+.sload{position:absolute;left:50%;bottom:176px;width:240px;height:4px;margin-left:-120px;border-radius:2px;background:rgba(255,255,255,.14)}
 .sfill{height:4px;border-radius:2px;background:var(--accent);box-shadow:0 0 14px 2px rgba(140,196,255,.55);animation:sfill 2.1s cubic-bezier(.4,0,.2,1) .3s both}
-/* The maker's wordmark, below the loading bar -- fades in last, same as the native splash screens. */
-.smaker{position:absolute;left:50%;bottom:72px;transform:translateX(-50%);opacity:0;animation:smaker .6s ease .6s both}
+/* The maker's mark, bottom-left, and the running version, bottom-right -- a credit line, not a second logo moment. */
+.smaker{position:absolute;left:96px;bottom:64px;opacity:0;animation:smaker .6s ease .6s both}
+.sver{position:absolute;right:96px;bottom:64px;font-size:20px;color:var(--dim);opacity:0;animation:smaker .6s ease .6s both}
 @keyframes shalo{from{opacity:0;transform:scale(.6)}to{opacity:1;transform:scale(1.1)}}
 @keyframes smark{from{opacity:0;transform:scale(.84)}to{opacity:1;transform:none}}
 @keyframes sword{from{opacity:0;transform:translateY(18px);letter-spacing:.05em}to{opacity:1;transform:none;letter-spacing:-.025em}}
@@ -179,11 +217,22 @@ html,body{margin:0;width:1920px;height:1080px;overflow:hidden;background:var(--b
 .lleft.disc{width:1180px;top:220px}.lleft.disc .lead{width:1180px;font-size:30px;line-height:1.4;margin-top:36px}.dbtns{display:flex;gap:16px;margin-top:56px}.dbtns .dbtn{margin-top:0;height:84px;padding:0 44px}
 .moving,.moving.focus,.pill.on.moving,.cat.on.moving,.pill.on.focus.moving,.cat.on.focus.moving{background:var(--accent);color:var(--ink);outline:3px solid var(--text);outline-offset:2px}
 .cat.moving .n{font-size:0}.cat.moving .n::before{content:"▲▼";font-size:18px}
-.toast{position:fixed;left:50%;bottom:72px;transform:translateX(-50%);padding:14px 26px;border-radius:26px;background:var(--text);color:var(--ink);font-size:22px;font-weight:500;z-index:50}
+.toast{position:fixed;left:50%;bottom:72px;transform:translateX(-50%) translateY(24px);display:flex;align-items:center;padding:14px 26px;border-radius:26px;background:var(--text);color:var(--ink);font-size:22px;font-weight:500;z-index:50;opacity:0;transition:opacity .18s linear,transform .18s cubic-bezier(.2,0,0,1)}
+.toast.on{opacity:1;transform:translateX(-50%) translateY(0)}.toast .ic{margin-right:14px}
+@keyframes favin{0%{opacity:0;transform:scale(.3)}60%{opacity:1;transform:scale(1.35)}100%{opacity:1;transform:scale(1)}}
+@keyframes favout{to{opacity:0;transform:scale(.3)}}
+@keyframes pop{0%{transform:scale(.7)}60%{transform:scale(1.15)}100%{transform:scale(1)}}
+.favin{animation:favin .26s cubic-bezier(.2,0,0,1) both}
+.favout{animation:favout .14s cubic-bezier(.2,0,0,1) both}
+.pop{animation:pop .22s cubic-bezier(.2,0,0,1) both}
+.ios-switch{position:relative;width:64px;height:36px;border-radius:18px;background:var(--ink2);flex:none;transition:background-color .16s ease}
+.ios-switch.on{background:var(--accent)}
+.ios-switch .knob{position:absolute;top:4px;left:4px;width:28px;height:28px;border-radius:14px;background:#fff;transition:transform .16s cubic-bezier(.2,0,0,1)}
+.ios-switch.on .knob{transform:translateX(28px)}
 /* favourites: a grid of large logo cards */
 .ftitle{position:absolute;left:96px;right:96px;top:156px;display:flex;align-items:baseline}.ftitle h1{font-size:40px;font-weight:600;margin:0}.fcount{font-size:22px;color:var(--muted);margin-left:20px}.fhint{margin-left:auto;font-size:18px;color:var(--dim)}
 .fbox{position:absolute;left:72px;top:226px;width:1776px;height:854px;overflow:hidden}.fgrid{position:relative;display:flex;flex-wrap:wrap;padding:12px 12px 60px}
-.fcard{width:292px;padding:8px;margin-bottom:12px;border:4px solid transparent;border-radius:28px;transition:transform .12s}.fcard.focus{border-color:var(--text);background:var(--bg);transform:scale(1.06)}
+.fcard{width:292px;padding:8px;margin-bottom:12px;border:4px solid transparent;border-radius:28px;transition:transform .12s cubic-bezier(.2,0,0,1)}.fcard.focus{border-color:var(--text);background:var(--bg);transform:scale(1.06)}
 .finner{background:#232935;border:1px solid rgba(255,255,255,.08);border-radius:18px;padding-bottom:18px}.finner .logo{width:100% !important;height:176px !important;background:transparent;border-radius:0;font-size:56px;padding:16px 22px;box-sizing:border-box}.finner .logo img{width:100%;height:100%}
 .fname{font-size:22px;font-weight:600;text-align:center;padding:0 14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .fcard.moving,.fcard.moving.focus{background:var(--accent);border-color:var(--text);outline:none}
@@ -192,59 +241,5 @@ html,body{margin:0;width:1920px;height:1080px;overflow:hidden;background:var(--b
 .rbox{position:absolute;left:460px;top:130px;width:1000px}.rbox h1{font-size:48px;font-weight:600;margin:0}.rorig{font-size:22px;color:var(--muted);margin:8px 0 24px}.rfield{height:96px;line-height:92px;padding:0 28px;border-radius:20px;background:var(--surface);border:2px solid rgba(90,169,255,.6);font-size:34px;font-weight:600;white-space:nowrap;overflow:hidden;margin-bottom:16px}.rbtns{display:flex;margin-top:12px}.rbtns .bigbtn{flex:1;margin:0 0 0 16px}.rbtns .bigbtn:first-child{margin-left:0}
 .srow .tick{margin-left:14px;color:var(--accent);display:flex}.srow .tick.off{visibility:hidden}.srow.focus .tick{color:var(--accent-dk)}
 
-/* Desktop (Windows/Electron): real scrolling and a mouse cursor instead of the TV's fixed, remote-driven 1920x1080
-   canvas. Gated on body.desktop (set by main.ts only when Platform.isWindows) so Tizen/webOS/Android TV are untouched. */
 .list,.cats{overflow-y:auto}
 ::-webkit-scrollbar{width:0;height:0} /* TV screens: no visible scrollbar track, native scroll still works */
-html:has(body.desktop){width:100%;height:auto;overflow:visible}
-body.desktop{width:100%;height:auto;overflow-y:auto;overflow-x:hidden;cursor:default;user-select:none}
-body.desktop *{cursor:inherit;user-select:inherit}
-body.desktop input,body.desktop textarea{user-select:text;cursor:text}
-body.desktop [data-f],body.desktop .btn,body.desktop .card,body.desktop .row,body.desktop .tab,body.desktop .cat,
-body.desktop .pill,body.desktop .circle,body.desktop .chip,body.desktop .key,body.desktop .popt,body.desktop .fcard{cursor:pointer}
-/* .tab/.cat's usual focus style grows them by a scale transform, which on a narrow sidebar (Settings' tab strip
-   and category list) pokes past the panel's own edge -- an inset highlight has the same effect with no growth. */
-body.desktop .tab.focus,body.desktop .cat.focus,body.desktop .sitem.focus{transform:none;box-shadow:inset 0 0 0 2px var(--accent)}
-body.desktop ::-webkit-scrollbar{width:8px;height:8px}
-body.desktop ::-webkit-scrollbar-track{background:transparent}
-body.desktop ::-webkit-scrollbar-thumb{background:rgba(255,255,255,.16);border-radius:4px}
-body.desktop ::-webkit-scrollbar-thumb:hover{background:rgba(255,255,255,.3)}
-/* #app's own CSS width stays the real 1920 TV canvas's -- zoom (main.ts) scales it to fill the window's full
-   width exactly. #app here is widened to a wider virtual canvas instead, so that same zoom (now against the wider
-   number) still fills the window, but renders .screen -- unwidened, still 1920, so still full TV size -- at a
-   visibly smaller fraction of it; .screen is centered in the extra width rather than left-stuck with a bare gap
-   on the right. */
-body.desktop #app{height:auto;overflow:visible;width:2560px}
-/* #app has height:auto for desktop, so it collapses to 0 (no in-flow content) while only an absolutely-positioned
-   .splash is in it -- fixed instead of absolute sizes it to the viewport regardless of the (collapsed) parent. */
-body.desktop .splash{position:fixed}
-body.desktop .screen{position:relative;height:auto;min-height:1080px;overflow:visible;margin:0 auto}
-body.desktop .hscroll{position:relative;width:1920px;height:auto;overflow:visible}
-body.desktop .strip{overflow-x:auto;overflow-y:hidden;padding-bottom:16px}
-/* Home's hero + rows are absolutely positioned for the TV's fixed canvas, which collapses to 0 height in normal
-   flow -- put them back in flow so .hscroll (and so #app, and so the page) actually grows to the real content height. */
-body.desktop .hcol{position:relative;left:0;top:0;padding-top:218px}
-body.desktop .hero{position:relative;left:0;top:0;margin:0 0 0 96px}
-.deskback{position:absolute;left:36px;top:36px;background:rgba(7,8,10,.55);backdrop-filter:blur(6px);z-index:5}
-/* Appended directly to <body>, outside the zoomed #app, so it renders at a real, native (unscaled) size. */
-.deskback-global{position:fixed;left:24px;top:20px;z-index:1000;height:44px;font-size:16px;padding:0 18px}
-.deskback-global .ic{width:18px;height:18px;margin-right:8px}
-body.desktop .hud .close{display:none} /* .deskback replaces it with an always-visible button, not gated on the HUD's own fade/hide */
-
-/* Desktop sidebar (app.ts): a persistent left nav, appended to <body> outside the zoomed #app -- like
-   .deskback-global, it renders at a real, native (unscaled) size regardless of window width. The sidebar
-   replaces the in-screen header's own tabs/brand on desktop; .screen shifts right by --sidebar-pad (set in
-   main.ts, in the canvas's own pre-zoom units) on every screen that shows it, to clear it. */
-body.desktop .header .nav,body.desktop .header .brand{display:none}
-.sidebar{display:none;position:fixed;left:0;top:0;bottom:0;width:260px;z-index:900;background:var(--surface2);flex-direction:column;padding:20px 0;overflow-y:auto}
-body.sidebar-on .sidebar{display:flex}
-body.sidebar-on.desktop .screen{left:var(--sidebar-pad,0px)}
-.sb-brand{display:flex;align-items:center;gap:12px;padding:0 20px 20px;font-size:20px;font-weight:600;flex:none}
-.sb-nav{display:flex;flex-direction:column;padding:0 12px;gap:2px;flex:none}
-.sb-item,.sb-pin,.sb-settings{display:flex;align-items:center;gap:14px;height:44px;padding:0 12px;border-radius:10px;font-size:15px;font-weight:500;color:var(--muted)}
-.sb-item.on,.sb-item.focus,.sb-pin.focus,.sb-settings.focus{background:var(--sel);color:var(--text)}
-.sb-label{margin:20px 20px 8px;font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--dim);flex:none}
-.sb-pins{display:flex;flex-direction:column;padding:0 12px;gap:2px;overflow-y:auto;min-height:0}
-.sb-pin{font-size:14px;color:var(--text2)}
-.sb-pin-name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.sb-settings{margin:12px 8px 0;flex:none}

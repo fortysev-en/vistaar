@@ -22,8 +22,9 @@ import android.os.Looper
 import android.util.LruCache
 import android.view.View
 import android.widget.ImageView
-import okhttp3.OkHttpClient
+import okhttp3.Cache
 import okhttp3.Request
+import java.io.File
 import java.util.concurrent.Executors
 
 /** Shared look: frosted "glass" surfaces over a soft aurora background, tvOS-style focus. */
@@ -43,13 +44,6 @@ internal fun Context.glass(radiusDp: Int, dark: Boolean = false) = StateListDraw
     addState(intArrayOf(android.R.attr.state_selected), shape(0x50FFFFFF, 0x30FFFFFF, 0x99FFFFFF.toInt(), 2))
     addState(intArrayOf(), if (dark) shape(0xD9141420.toInt(), 0xE60C0C16.toInt(), 0x33FFFFFF, 1)
                            else shape(0x2EFFFFFF, 0x14FFFFFF, 0x33FFFFFF, 1))
-}
-
-/** Gentle zoom on focus, like tvOS. */
-internal fun View.zoomOnFocus(scale: Float = 1.08f) {
-    setOnFocusChangeListener { v, f ->
-        v.animate().scaleX(if (f) scale else 1f).scaleY(if (f) scale else 1f).translationZ(if (f) 16f else 0f).setStartDelay(0).setDuration(140).start()
-    }
 }
 
 /** Static, cheap background: three coloured radial glows on near-black. */
@@ -147,7 +141,17 @@ object Images {
         override fun sizeOf(k: String, v: Bitmap) = v.byteCount
     }
     private val pool = Executors.newFixedThreadPool(3)
-    private val http = OkHttpClient()
+    // Logos rarely change, but a TV is rarely force-closed either -- it gets power-cycled, which drops the
+    // in-memory [cache] above but not a disk cache, so this survives it. The network interceptor stamps a 7-day
+    // Cache-Control onto every response so OkHttp's disk cache applies regardless of what the logo CDN itself
+    // sends (many don't set caching headers at all). Lazy: Store.init() runs before the first image load, but not
+    // before this object's own construction.
+    private val http by lazy {
+        Api.http.newBuilder()
+            .cache(Cache(File(Store.appContext.cacheDir, "images"), 25L * 1024 * 1024))
+            .addNetworkInterceptor { chain -> chain.proceed(chain.request()).newBuilder().header("Cache-Control", "public, max-age=${7 * 24 * 3600}").build() }
+            .build()
+    }
     private val main = Handler(Looper.getMainLooper())
 
     fun load(view: ImageView, url: String?, done: (Boolean) -> Unit = {}) {

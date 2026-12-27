@@ -19,6 +19,7 @@ App.register('home', homeScreen)
 App.register('jiotv', (p) => browserScreen('jio', p))
 App.register('freetv', (p) => browserScreen('free', p))
 App.register('hd', (p) => browserScreen('hd', p))
+App.register('customtv', (p) => browserScreen('custom', p))
 App.register('guide', guideScreen)
 App.register('favs', favouritesScreen)
 App.register('rename', renameScreen)
@@ -49,34 +50,17 @@ if (!(Promise as any).allSettled) {
 
 installCrashHandler()
 Platform.init()
+// Flags real Tizen hardware for theme.css's perf-sensitive overrides (see the .tizen rules there) -- Tizen's GPU
+// capability varies wildly by model, and the full-screen animations fine on Android/webOS can stall for seconds there.
+if (Platform.isTizen) document.documentElement.classList.add('tizen')
 App.start()
 
-if (Platform.isWindows) {
-  // A real desktop window: zoom the 1920-wide canvas to the window's width, instead of a CSS `transform: scale`.
-  // `zoom` makes Chromium actually relayout at the scaled size, so the document's own height, native scrollbar,
-  // and mouse hit-testing all stay correct with no manual height bookkeeping -- see the "body.desktop" rules in
-  // theme.css for the matching scrollbar/cursor/overflow changes.
-  document.body.classList.add('desktop')
-  const app = document.getElementById('app')!
-  // The UI is drawn for a 1920px-wide TV viewed from across a room; mapped 1:1 onto a desktop window it reads as
-  // oversized. Zooming against a wider virtual canvas (2560 instead of 1920) renders everything at 1920/2560 = 75%
-  // of that TV size for the same window width, without touching any individual screen's layout.
-  const DESKTOP_CANVAS = 2560
-  // The persistent sidebar (app.ts) is native-sized, outside this zoom -- .screen shifts right by this much,
-  // expressed back in the canvas's own (pre-zoom) units, to clear it on every screen that shows it.
-  const SIDEBAR_W = 260
-  const sync = () => {
-    const zoom = window.innerWidth / DESKTOP_CANVAS
-    ;(app.style as any).zoom = zoom
-    document.documentElement.style.setProperty('--sidebar-pad', (SIDEBAR_W / zoom) + 'px')
-  }
-  sync(); window.addEventListener('resize', sync)
-} else {
-  // Fit the 1920x1080 canvas to the window (a no-op on a 1080p TV; handy when testing on a PC).
+// Fit the 1920x1080 canvas to the window (a no-op on a 1080p TV; handy when testing on a PC).
+;(() => {
   const fit = () => {
     const app = document.getElementById('app')!
     const k = Math.min(window.innerWidth / 1920, window.innerHeight / 1080)
     app.style.transformOrigin = '0 0'; app.style.transform = k === 1 ? '' : 'scale(' + k + ')'
   }
   fit(); window.addEventListener('resize', fit)
-}
+})()

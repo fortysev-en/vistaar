@@ -53,9 +53,12 @@ function relay(method, a, reply) {
     var req = https.request({ hostname: u.hostname, port: u.port || 443, path: u.path, method: method, headers: headers }, function (res) {
       res.setEncoding('binary');
       var bin = ''; var size = 0;
-      res.on('data', function (c) { size += c.length; if (bin.length <= 65536) { bin += c; } });
+      // 1MB: comfortable for a licence/key response or even a large multi-period/multi-audio DASH manifest
+      // (the manifest-relay fallback in web/src/shaka.ts), while staying well short of a video segment's size --
+      // this was never meant to carry segment data, which is why that fallback only ever covers the manifest.
+      res.on('data', function (c) { size += c.length; if (bin.length <= 1048576) { bin += c; } });
       res.on('end', function () {
-        once({ returnValue: true, status: res.statusCode, length: size, base64: bin.length <= 65536 ? binaryToB64(bin) : '' });
+        once({ returnValue: true, status: res.statusCode, length: size, base64: bin.length <= 1048576 ? binaryToB64(bin) : '' });
       });
     });
     req.on('error', function (e) { once({ returnValue: false, errorText: String(e && e.message) }); });

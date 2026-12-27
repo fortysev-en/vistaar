@@ -26,6 +26,7 @@ class LiveTvActivity : Activity() {
 
     private lateinit var header: Header
     private lateinit var catList: RecyclerView
+    private lateinit var sidebar: View
     private lateinit var chList: RecyclerView
     private lateinit var empty: TextView
     private lateinit var backdrop: ArtView
@@ -75,7 +76,7 @@ class LiveTvActivity : Activity() {
         }
         val scheduleBtn = LinearLayout(this).apply {
             gravity = Gravity.CENTER; focusSkin(px(14), N.HAIR, 1.04f); setPadding(px(28), 0, px(28), 0)
-            addView(txt("Schedule", 22, N.TEXT2, 500, tag = "p")); setOnClickListener { goTo(GuideActivity::class.java) }
+            addView(txt("Guide", 22, N.TEXT2, 500, tag = "p")); setOnClickListener { startActivity(Intent(this@LiveTvActivity, GuideActivity::class.java).putExtra("id", previewCh?.id ?: -1L)) }
         }
         val artBox = FrameLayout(this).apply {
             clipRound(px(24))
@@ -111,14 +112,15 @@ class LiveTvActivity : Activity() {
                 setOnClickListener { if (byGenre != genre) { byGenre = genre; Store.prefs.edit().putBoolean("liveByGenre", genre).apply(); cat = -1; refresh(); paintTabs() } }
             }
             tabGenre = tab("Genre", true); tabLang = tab("Language", false); paintTabs()
-            addView(LinearLayout(context).apply {
+            sidebar = LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL; noClip()
                 addView(LinearLayout(context).apply {
                     noClip(); setPadding(px(8), px(4), px(8), px(8))
                     addView(tabGenre, LinearLayout.LayoutParams(0, px(52), 1f)); addView(tabLang, LinearLayout.LayoutParams(0, px(52), 1f).apply { marginStart = px(8) })
                 })
                 addView(catList, LinearLayout.LayoutParams(-1, 0, 1f))
-            }, LinearLayout.LayoutParams(px(316), -1))
+            }
+            addView(sidebar, LinearLayout.LayoutParams(px(316), -1))
             addView(FrameLayout(context).apply { noClip(); addView(chList, FrameLayout.LayoutParams(-1, -1)); addView(empty, FrameLayout.LayoutParams(-2, -2).apply { topMargin = px(40); marginStart = px(24) }) },
                 LinearLayout.LayoutParams(px(716), -1).apply { marginStart = px(32) })
             addView(aside, LinearLayout.LayoutParams(0, -1, 1f).apply { marginStart = px(48) })
@@ -130,6 +132,7 @@ class LiveTvActivity : Activity() {
             addView(body, FrameLayout.LayoutParams(-1, -1).apply { setMargins(px(88), px(160), px(96), px(54)) })
             addView(header.view, header.layoutParams())
         })
+        sidebar.slideIn(-px(40))
     }
 
     override fun onResume() {
@@ -324,7 +327,7 @@ class LiveTvActivity : Activity() {
                 Epg.now(list)?.let { pr -> (v[3] as TextView).text = pr.title; (v[4] as Bar).progress = (System.currentTimeMillis() - pr.start).toFloat() / (pr.end - pr.start).coerceAtLeast(1) }
             }
             row.setOnClickListener { play(ch) }
-            row.setOnLongClickListener { Catalog.toggleFav(ch.id); notifyItemChanged(p); true }
+            row.setOnLongClickListener { Catalog.toggleFav(ch.id); val fav = Catalog.isFav(ch.id); (v[5] as View).favPulse(fav); favToast(fav); true }
             row.setOnKeyListener { _, code, e -> chKey(code, e, h.bindingAdapterPosition) }
         }
     }

@@ -71,7 +71,7 @@ class SearchActivity : Activity(), RemoteText {
         }
         heading = txt("", 30, N.TEXT, 600)
         none = txt("", 28, N.MUTED).apply { visibility = View.GONE }
-        adapter = GridAdapter(this, 320, 180, { open(it) }, { Catalog.toggleFav(it.id); adapter.notifyDataSetChanged() })
+        adapter = GridAdapter(this, 320, 180, { open(it) }, { Catalog.toggleFav(it.id); favToast(Catalog.isFav(it.id)); adapter.notifyDataSetChanged() })
         results = RecyclerView(this).apply {
             layoutManager = GridLayoutManager(context, 3); this.adapter = this@SearchActivity.adapter; itemAnimator = null
             noClip(); setPadding(0, px(8), 0, px(80))

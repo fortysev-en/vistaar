@@ -3,6 +3,7 @@ import { Catalog } from '../catalog'
 import { focused, setFocus } from '../nav/focus'
 import { Free } from '../free'
 import { LANGUAGES, type Channel } from '../types'
+import { toast } from './reorder'
 
 /** Shared building blocks: generated artwork, channel logo, LIVE badge, cards and the virtualised channel list. */
 
@@ -28,16 +29,53 @@ export function logoBox(ch: Channel, size = 56): HTMLElement {
 
 export const liveBadge = () => h('span', { class: 'live' }, 'LIVE')
 
+/** On-brand confirmation when a favourite is toggled -- a star alone is easy to miss across the room. */
+export const favToast = (fav: boolean) => toast(fav ? 'Added to Favourites' : 'Removed from Favourites', fav ? 'star' : 'starO', fav ? 'var(--accent-dk)' : 'var(--ink)')
+
+/** A quick scale bounce for an element that stays visible either way (e.g. the hero's single favourite icon, which
+ * just swaps outline/filled and so can't use the star's own pop-in/pop-out animation). */
+export function pop(el: HTMLElement) { el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop') }
+
+/** An iOS-style on/off switch: a pill track that tints accent when on, with a white knob that slides to match.
+ * [wasOn] is the value just before this toggle (default: no animation, i.e. already settled) -- since Settings
+ * rebuilds every row from scratch on each render, a fresh switch would otherwise show its final state with no
+ * slide at all; starting at the old side and letting CSS transition it to the new one fakes the continuity. */
+export function iosSwitch(on: boolean, wasOn = on): HTMLElement {
+  const sw = h('div', { class: 'ios-switch' + (wasOn ? ' on' : '') }, h('div', { class: 'knob' }))
+  if (wasOn !== on) requestAnimationFrame(() => sw.classList.toggle('on', on))
+  return sw
+}
+
+/** A noticeable pop + fade when a favourite star is shown/hidden, instead of just flipping display. */
+export function favPulse(star: HTMLElement, fav: boolean) {
+  star.classList.remove('favin', 'favout'); void star.offsetWidth
+  if (fav) { star.style.display = ''; star.classList.add('favin') }
+  else { star.classList.add('favout'); window.setTimeout(() => { star.style.display = 'none' }, 140) }
+}
+
 export function progressBar(frac: number): HTMLElement { const b = h('div', { class: 'bar' }, h('i')); (b.firstChild as HTMLElement).style.width = Math.max(0, Math.min(1, frac)) * 100 + '%'; return b }
 
 /** A channel card for strips and grids. [onHold] toggles the favourite. */
-export function card(ch: Channel, sub: string, onOpen: () => void, onHold: () => void, tall = false): HTMLElement {
+export function card(ch: Channel, sub: string, onOpen: () => void, onHold: () => void): HTMLElement {
   const star = h('span', { class: 'star' }, icon('star', 26))
-  const upd = () => { star.style.display = Catalog.isFav(ch.id) ? '' : 'none' }
+  const upd = (animate = false) => animate ? favPulse(star, Catalog.isFav(ch.id)) : (star.style.display = Catalog.isFav(ch.id) ? '' : 'none')
   upd()
-  const el = h('div', { class: 'card' + (tall ? ' tall' : ''), f: true, 'data-id': ch.id, style: { background: artBg(ch.id) }, onclick: onOpen, onvhold: () => { onHold(); upd() } },
+  const el = h('div', { class: 'card', f: true, 'data-id': ch.id, style: { background: artBg(ch.id) }, onclick: onOpen, onvhold: () => { onHold(); upd(true) } },
     h('div', { class: 'shade' }), h('div', { class: 'tl' }, liveBadge()), star,
     h('div', { class: 'foot' }, logoBox(ch, 48), h('div', { class: 't' }, h('div', { class: 'a1' }, Catalog.label(ch)), h('div', { class: 'a2' }, sub))))
+  return el
+}
+
+/** Home's Favourites row and every genre row, matching Android's LogoTile: the channel's real logo filling the
+ * tile on a plain backing, title/sub below it -- not the gradient-art-plus-small-badge look `card()` uses for
+ * Recently watched (Theme.kt's LogoTile vs LiveCard). */
+export function logoTile(ch: Channel, sub: string, onOpen: () => void, onHold: () => void): HTMLElement {
+  const star = h('span', { class: 'star' }, icon('star', 22))
+  const upd = (animate = false) => animate ? favPulse(star, Catalog.isFav(ch.id)) : (star.style.display = Catalog.isFav(ch.id) ? '' : 'none')
+  upd()
+  const el = h('div', { class: 'card logotile', f: true, 'data-id': ch.id, onclick: onOpen, onvhold: () => { onHold(); upd(true) } },
+    h('div', { class: 'tilebox' }, logoBox(ch, 80), star),
+    h('div', { class: 't' }, h('div', { class: 'a1' }, Catalog.label(ch)), h('div', { class: 'a2' }, sub)))
   return el
 }
 

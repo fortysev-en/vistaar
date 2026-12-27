@@ -6,35 +6,55 @@ import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.LinearLayout
-import android.widget.ScrollView
 import android.widget.TextView
 
-/** Free TV playlist: pick an iptv-org country playlist or type any M3U link with the on-screen keyboard. The old list is kept if the new one fails. */
+/** Custom Playlist M3U: the viewer's own name and link, typed with the on-screen keyboard. The old ones are kept if the new link fails. */
 class PlaylistActivity : Activity(), RemoteText {
-    override fun onRemoteText(s: String) { url = s.trim().take(300); update() }
+    override fun onRemoteText(s: String) { if (editingName) name = s.take(40) else url = s.trim().take(300); update() }
+    private lateinit var nameText: TextView
     private lateinit var urlText: TextView
+    private lateinit var nameBox: View
+    private lateinit var urlBox: View
     private lateinit var status: TextView
+    private lateinit var removeBtn: View
+    private var name = ""
     private var url = ""
+    private var editingName = true // which field the keyboard and remote-text target
     private var busy = false
-
-    private val presets = listOf("India" to "in", "United States" to "us", "United Kingdom" to "gb", "Pakistan" to "pk", "Bangladesh" to "bd", "Nepal" to "np",
-        "Sri Lanka" to "lk", "United Arab Emirates" to "ae", "Singapore" to "sg", "Malaysia" to "my", "Canada" to "ca", "Australia" to "au")
+    private var caps = false
+    private val letterKeys = ArrayList<Pair<Char, TextView>>()
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
         Store.init(this)
-        url = Store.playlistUrl
+        name = Store.customPlaylistName; url = Store.customPlaylistUrl
 
+        nameText = txt("", 26, N.TEXT, 500).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
         urlText = txt("", 26, N.TEXT, 500, mono = true).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.START }
         status = txt("", 20, N.MUTED)
-        val box = LinearLayout(this).apply {
-            gravity = Gravity.CENTER_VERTICAL; setPadding(px(24), px(12), px(24), px(12)); background = rr(N.SURFACE, px(20), 0x995AA9FF.toInt(), px(2))
-            addView(urlText, LinearLayout.LayoutParams(-1, -2))
+        nameBox = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL; setPadding(px(24), px(12), px(24), px(12)); isFocusable = true; isClickable = true
+            addView(nameText, LinearLayout.LayoutParams(-1, -2))
+            setOnClickListener { editingName = true; update() }
+            setOnFocusChangeListener { v, f -> v.focusScale(f, 1.02f); update() }
         }
+        val box = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL; setPadding(px(24), px(12), px(24), px(12)); isFocusable = true; isClickable = true
+            addView(urlText, LinearLayout.LayoutParams(-1, -2))
+            setOnClickListener { editingName = false; update() }
+            setOnFocusChangeListener { v, f -> v.focusScale(f, 1.02f); update() }
+        }
+        urlBox = box
         fun key(label: String?, ico: Int?, click: () -> Unit) = FrameLayout(this).apply {
             focusSkin(px(14), N.SURFACE, 1.06f); setOnClickListener { click() }
             if (ico != null) addView(icon(ico, 28, N.TEXT, "p"), FrameLayout.LayoutParams(px(28), px(28), Gravity.CENTER))
             else addView(txt(label!!, if (label.length > 1) 20 else 26, N.TEXT, 500, tag = "p"), FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
+        }
+        // A letter key's own label flips case with Caps; built lowercase so the keyboard starts matching caps' actual (off) state.
+        fun letterKey(c: Char) = FrameLayout(this).apply {
+            focusSkin(px(14), N.SURFACE, 1.06f); setOnClickListener { type(c) }
+            val tv = txt(c.toString(), 26, N.TEXT, 500, tag = "p").also { letterKeys.add(c to it) }
+            addView(tv, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
         }
         fun row(vararg items: Pair<View, Float>) = LinearLayout(this).apply {
             noClip(); items.forEachIndexed { i, (v, w) -> addView(v, LinearLayout.LayoutParams(0, px(64), w).apply { if (i > 0) marginStart = px(10) }) }
@@ -42,66 +62,91 @@ class PlaylistActivity : Activity(), RemoteText {
         val keyboard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; noClip()
             "abcdefghijklmnopqrstuvwxyz0123456789".chunked(9).forEach { r ->
-                addView(row(*r.map { c -> key(c.toString().uppercase(), null) { type(c.toString()) } to 1f }.toTypedArray()), LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(10) })
+                addView(row(*r.map { c -> letterKey(c) to 1f }.toTypedArray()), LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(10) })
             }
-            addView(row(*":/.-_?=&%".map { c -> key(c.toString(), null) { type(c.toString()) } to 1f }.toTypedArray()), LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(10) })
-            addView(row(key("https://", null) { url = "https://"; update() } to 2f, key(null, R.drawable.ic_backspace) { if (url.isNotEmpty()) { url = url.dropLast(1); update() } } to 1f,
-                key("Clear", null) { url = ""; update() } to 1f), LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(10) })
+            // Full symbol set a URL (or query string) might need, not just the handful that used to be here.
+            "~!@#$^*()+[]{}|;'\"<>,:/.-_?=&%".chunked(10).forEach { r ->
+                addView(row(*r.map { c -> key(c.toString(), null) { type(c) } to 1f }.toTypedArray()), LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(10) })
+            }
+            addView(row(key("Caps", null) { caps = !caps; update() } to 2f, key("https://", null) { editingName = false; url = "https://"; update() } to 2f,
+                key(null, R.drawable.ic_backspace) { if (editingName) name = name.dropLast(1) else if (url.isNotEmpty()) url = url.dropLast(1); update() } to 1f,
+                key("Clear", null) { if (editingName) name = "" else url = ""; update() } to 1f), LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(10) })
         }
         val use = LinearLayout(this).apply {
             gravity = Gravity.CENTER; focusSkin(px(16), N.TEXT, 1.03f)
-            addView(txt("Use this link", 24, N.INK, 600)); setOnClickListener { apply(url.trim()) }
+            addView(txt("Use this playlist", 24, N.INK, 600)); setOnClickListener { apply(name.trim(), url.trim()) }
         }
-        val presetList = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; noClip(); setPadding(px(8), px(4), px(8), px(40))
-            presets.forEachIndexed { i, (name, code) ->
-                val link = "https://iptv-org.github.io/iptv/countries/$code.m3u"
-                addView(LinearLayout(context).apply {
-                    gravity = Gravity.CENTER_VERTICAL; focusSkin(px(14), N.SURFACE, 1.03f); setPadding(px(22), 0, px(22), 0)
-                    addView(txt(name, 22, N.TEXT, 500, tag = "p"), LinearLayout.LayoutParams(0, -2, 1f))
-                    addView(txt(if (i == 0) "default" else code.uppercase(), 18, N.MUTED, mono = true, tag = "s"))
-                    setOnClickListener { url = link; update(); apply(link) }
-                }, LinearLayout.LayoutParams(-1, px(68)).apply { bottomMargin = px(8) })
+        val remove = LinearLayout(this).apply {
+            gravity = Gravity.CENTER; focusSkin(px(16), N.SURFACE, 1.03f)
+            addView(txt("Remove saved playlist", 24, N.TEXT, 600, tag = "p"))
+            setOnClickListener {
+                if (busy) return@setOnClickListener
+                Custom.clear(); name = ""; url = ""; update(); say("Removed. My Playlist is empty now.", false)
             }
         }
         setContentView(FrameLayout(this).apply {
             setBackgroundColor(N.BG); noClip()
-            addView(View(context).apply { setBackgroundColor(N.SURFACE2) }, FrameLayout.LayoutParams(px(640), -1, Gravity.END))
             addView(LinearLayout(context).apply {
                 gravity = Gravity.CENTER_VERTICAL; focusSkin(px(26), N.SURFACE, 1.04f); setPadding(px(16), 0, px(22), 0)
                 addView(icon(R.drawable.ic_left, 20, N.TEXT2, "p"), LinearLayout.LayoutParams(px(20), px(20)))
                 addView(txt("Settings", 20, N.TEXT2, 500, tag = "p"), LinearLayout.LayoutParams(-2, -2).apply { marginStart = px(8) })
                 setOnClickListener { finish() }
             }, FrameLayout.LayoutParams(-2, px(52)).apply { setMargins(px(96), px(54), 0, 0) })
+            // Side by side instead of one tall column: the fields+buttons and the keyboard each fit their own
+            // height this way, so the page never needs to scroll.
             addView(LinearLayout(context).apply {
-                orientation = LinearLayout.VERTICAL; noClip()
-                addView(txt("Free TV playlist", 48, N.TEXT, 600).apply { letterSpacing = -0.01f })
-                addView(txt("Any M3U link works. The default is the iptv-org India list.", 22, N.MUTED), LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(8); bottomMargin = px(20) })
-                addView(box, LinearLayout.LayoutParams(-1, px(104)))
-                addView(keyboard, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(6) })
-                addView(use, LinearLayout.LayoutParams(-1, px(72)).apply { topMargin = px(20) })
-                addView(status, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(14) })
-            }, FrameLayout.LayoutParams(px(1000), -1).apply { setMargins(px(96), px(150), 0, 0) })
-            addView(LinearLayout(context).apply {
-                orientation = LinearLayout.VERTICAL; noClip()
-                addView(txt("Country playlists", 28, N.TEXT, 600), LinearLayout.LayoutParams(-2, -2).apply { marginStart = px(8); bottomMargin = px(16) })
-                addView(ScrollView(context).apply { isVerticalScrollBarEnabled = false; noClip(); addView(presetList) }, LinearLayout.LayoutParams(-1, 0, 1f))
-            }, FrameLayout.LayoutParams(px(500), -1, Gravity.END).apply { setMargins(0, px(150), px(70), px(54)) })
+                noClip()
+                addView(LinearLayout(context).apply {
+                    orientation = LinearLayout.VERTICAL; noClip()
+                    addView(txt("Custom Playlist M3U", 48, N.TEXT, 600).apply { letterSpacing = -0.01f })
+                    addView(txt("A name and your own M3U link. The name becomes its tab.", 22, N.MUTED), LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(8); bottomMargin = px(20) })
+                    addView(nameBox, LinearLayout.LayoutParams(-1, px(72)).apply { bottomMargin = px(12) })
+                    addView(box, LinearLayout.LayoutParams(-1, px(104)))
+                    addView(LinearLayout(context).apply {
+                        noClip()
+                        addView(use, LinearLayout.LayoutParams(0, -1, 1f))
+                        addView(remove, LinearLayout.LayoutParams(0, -1, 1f).apply { marginStart = px(16) })
+                        removeBtn = remove
+                    }, LinearLayout.LayoutParams(-1, px(72)).apply { topMargin = px(28) })
+                    addView(status, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(14) })
+                }, LinearLayout.LayoutParams(px(820), -2))
+                addView(keyboard, LinearLayout.LayoutParams(px(900), -2).apply { marginStart = px(48) })
+            }, FrameLayout.LayoutParams(-2, -2).apply { setMargins(px(96), px(150), px(96), px(40)) })
         })
+        update()
+        nameBox.requestFocus()
+    }
+
+    private fun type(c: Char) {
+        if (editingName) { if (name.length < 40) name += if (caps) c.uppercaseChar() else c }
+        else if (url.length < 300) url += if (caps) c.uppercaseChar() else c
         update()
     }
 
-    private fun type(s: String) { if (url.length < 200) { url += s; update() } }
+    private fun update() {
+        nameText.text = name.ifEmpty { "Playlist name" } + if (editingName && caps) "   ⇧" else ""
+        nameText.setTextColor(if (name.isEmpty()) N.DIM else N.TEXT)
+        urlText.text = url.ifEmpty { "https://" } + if (!editingName && caps) "   ⇧" else ""
+        urlText.setTextColor(if (url.isEmpty()) N.DIM else N.TEXT)
+        nameBox.background = rr(N.SURFACE, px(20), if (nameBox.hasFocus()) N.TEXT else if (editingName) 0x995AA9FF.toInt() else N.HAIR, px(2))
+        urlBox.background = rr(N.SURFACE, px(20), if (urlBox.hasFocus()) N.TEXT else if (!editingName) 0x995AA9FF.toInt() else N.HAIR, px(2))
+        removeBtn.visibility = if (Store.customPlaylistUrl.isNotEmpty()) View.VISIBLE else View.GONE
+        letterKeys.forEach { (c, tv) -> tv.text = (if (caps) c.uppercaseChar() else c).toString() }
+    }
 
-    private fun update() { urlText.text = url.ifEmpty { "https://" }; urlText.setTextColor(if (url.isEmpty()) N.DIM else N.TEXT) }
-
-    private fun apply(link: String) {
+    private fun apply(playlistName: String, link: String) {
         if (busy) return
         if (!link.startsWith("http://") && !link.startsWith("https://")) { say("The link must start with http:// or https://", true); return }
+        val finalName = playlistName.ifEmpty { "My Playlist" }
+        // Same link as what's already loaded: just rename it, no need to hit the server again (and some
+        // providers reject a second fetch with the same credentials as "already in use").
+        if (link == Store.customPlaylistUrl && Custom.channels.isNotEmpty()) {
+            Store.customPlaylistName = finalName; say("Renamed to ${Custom.name}.", false); return
+        }
         busy = true; say("Loading playlist…", false)
-        Free.switchTo(link) { err ->
+        Custom.switchTo(link, finalName) { err ->
             busy = false
-            if (err == null) say("Loaded ${Free.channels.size} channels. Free TV now uses this playlist.", false) else say("$err. The previous playlist is still in use.", true)
+            if (err == null) say("Loaded ${Custom.channels.size} channels under ${Custom.name}.", false) else say("$err. The previous playlist is still in use.", true)
         }
     }
 

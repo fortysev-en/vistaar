@@ -4,7 +4,7 @@ import { Epg } from './catalog'
 import { Platform } from './platform'
 import { Store } from './store'
 import { remoteLog } from './remotelog'
-import { applyShakaRequestFilter, createLicenseRelayPlugin, describeShakaError, RELAY_SCHEME, toRelayUrl } from './shaka'
+import { applyShakaRequestFilter, createFetchRelayPlugin, createLicenseRelayPlugin, describeShakaError, RELAY_FETCH_SCHEME, RELAY_SCHEME, toRelayFetchUrl, toRelayUrl } from './shaka'
 import { StallWatchdog } from './stallwatchdog'
 import { patchXhrTimeoutEnforcement } from './xhrtimeout'
 import { LANG_CODES, type Channel, type Play, type Program } from './types'
@@ -30,6 +30,16 @@ export async function resolveCatchup(ch: Channel, p: Program): Promise<Resolved>
 export const tokenOf = (url: string) => { const m = /[?&]__hdnea__=([^&]+)/.exec(url); return m ? m[1] : '' }
 export const withToken = (u: string, tok: string) => (tok && u.indexOf('__hdnea__') < 0 ? u + (u.indexOf('?') < 0 ? '?' : '&') + '__hdnea__=' + tok : u)
 
+/** hls.js's bare `details` string (e.g. "fragParsingError") gives no clue which segment or why; add the fragment's sequence number, HTTP response, and the underlying error's own message. */
+function hlsErrorDetail(d: any): string {
+  let s = d.details
+  if (d.frag) s += ' sn=' + d.frag.sn
+  if (d.response) s += ' http=' + d.response.code
+  if (d.reason) s += ' reason=' + d.reason
+  if (d.error && d.error.message) s += ' err=' + d.error.message
+  return s
+}
+
 function b64ToBuf(b64: string): ArrayBuffer {
   const bin = atob(b64); const u = new Uint8Array(bin.length)
   for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i)
@@ -45,6 +55,7 @@ export function bufToB64(buf: ArrayBuffer): string {
 }
 
 interface ShakaTrack { id: number; active: boolean; height: number | null; bandwidth: number }
+interface ShakaAudioTrack { active: boolean; language: string; label: string | null }
 interface ShakaPlayerLike {
   configure(config: unknown): boolean
   getConfiguration(): { abr: { enabled: boolean } }
@@ -55,6 +66,8 @@ interface ShakaPlayerLike {
   destroy(): Promise<void>
   getVariantTracks(): ShakaTrack[]
   selectVariantTrack(track: ShakaTrack, clearBuffer?: boolean): void
+  getAudioTracks(): ShakaAudioTrack[]
+  selectAudioTrack(track: ShakaAudioTrack, safeMargin?: number): void
 }
 
 let shakaSetupDone = false
@@ -84,6 +97,11 @@ function ensureShakaSetup(shaka: any) {
     },
     headers: () => currentRelayHeaders,
     bufToB64, b64ToBuf,
+    AbortableOperation: shaka.util.AbortableOperation,
+  }))
+  shaka.net.NetworkingEngine.registerScheme(RELAY_FETCH_SCHEME, createFetchRelayPlugin({
+    relay: (url) => Platform.relay('fetchBytes', { url }),
+    b64ToBuf,
     AbortableOperation: shaka.util.AbortableOperation,
   }))
 }
@@ -166,7 +184,7 @@ export class Engine {
       if (r.play.url.split('?')[0].slice(-5) === '.m3u8' && Hls.isSupported()) {
         const hls = new Hls({ enableWorker: false, maxBufferLength: this.preview ? 8 : 30, backBufferLength: 10 })
         this.hls = hls
-        hls.on(Hls.Events.ERROR, (_e, d) => { if (d.fatal && g === this.gen) this.logError(d.details) })
+        hls.on(Hls.Events.ERROR, (_e, d) => { if (d.fatal && g === this.gen) this.logError(hlsErrorDetail(d)) })
         hls.loadSource(r.play.url); hls.attachMedia(v); v.play().catch(() => {})
         return
       }
@@ -177,10 +195,23 @@ export class Engine {
     // the same request over a plain Node https client with no browser CORS model, so comparing its result against
     // the browser's own failure tells us whether this is a WebKit/CORS problem or the device really can't reach
     // the CDN at all.
-    if (Platform.canRelay) {
+    if (Platform.canRelay && Store.debugMode) {
       Platform.relay('fetchBytes', { url: r.play.url }).then((res) => {
         remoteLog('player', 'probe', (ch.name || '') + ': manifest via relay -> ' + (res && res.returnValue ? 'HTTP ' + res.status + ' (' + res.length + 'b)' : (res && res.errorText)))
       }).catch((e) => { remoteLog('player', 'probe', (ch.name || '') + ': manifest via relay failed: ' + String((e as Error) && (e as Error).message || e)) })
+    }
+    // webOS's native <video> pipeline has its own DASH demuxer (GStreamer, no browser XHR/CORS in the way), so
+    // it doesn't hit the manifest-fetch flakiness Shaka/MSE does on this platform -- confirmed by a known webOS
+    // IPTV player (github.com/lennylxx/webos-iptv-player/blob/main/docs/mpeg-dash.md): clear/PlayReady DASH goes
+    // native there too, and only DRM that the native pipeline can't do standard EME for (Widevine, ClearKey)
+    // goes through Shaka. r.play.license is empty for every Jio DASH channel that isn't Widevine-protected.
+    if (r.play.dash && Platform.isWebOS && !r.play.license) {
+      const source = document.createElement('source')
+      source.src = r.play.url
+      source.type = 'video/mp4;mediaOption=' + encodeURIComponent(JSON.stringify({ mediaTransportType: 'MPEG-DASH' }))
+      v.appendChild(source)
+      v.load(); v.play().catch(() => {})
+      return
     }
     if (r.play.dash) return this.loadShaka(ch, r, g)
     const tok = tokenOf(r.play.url)
@@ -202,15 +233,8 @@ export class Engine {
           fetchKeyViaXhr(context.url, Api.authHeaders(chId, 0)).then(done).catch(fail)
           return
         }
-        if (Platform.isWindows) {
-          Platform.relay('fetchBytes', { url: context.url, headers: Api.authHeaders(chId, 0) }).then((res) => {
-            if (!res.returnValue || res.status !== 200 || !res.base64) throw new Error('key HTTP ' + (res.status || res.errorText))
-            done(b64ToBuf(res.base64))
-          }).catch(fail)
-          return
-        }
         if (!Platform.hasService) return super.load(context, config, callbacks)
-        Platform.luna('fetchBytes', { url: context.url, headers: Api.authHeaders(chId, 0) }).then((res) => {
+        Platform.relay('fetchBytes', { url: context.url, headers: Api.authHeaders(chId, 0) }).then((res) => {
           if (!res.returnValue || res.status !== 200 || !res.base64) throw new Error('key HTTP ' + (res.status || res.errorText))
           done(b64ToBuf(res.base64))
         }).catch(fail)
@@ -233,7 +257,7 @@ export class Engine {
     })
     hls.on(Hls.Events.AUDIO_TRACKS_UPDATED, () => { this.applyAudio(); if (this.onTracks) this.onTracks() })
     hls.on(Hls.Events.LEVEL_SWITCHED, () => { if (this.onTracks) this.onTracks() })
-    hls.on(Hls.Events.ERROR, (_e, d) => { if (d.fatal && g === this.gen) this.logError(d.details + ((d as any).response ? ' ' + (d as any).response.code : '')) })
+    hls.on(Hls.Events.ERROR, (_e, d) => { if (d.fatal && g === this.gen) this.logError(hlsErrorDetail(d)) })
     hls.loadSource(r.play.url); hls.attachMedia(v)
     v.play().catch(() => {})
   }
@@ -264,6 +288,12 @@ export class Engine {
       shaka.polyfill.installAll()
       const player = new shaka.Player() as ShakaPlayerLike
       this.shaka = player
+      // Shaka's default retry budget (maxAttempts: 2, ~1s apart) gives up almost immediately -- too thin for
+      // webOS's own XHR stack, which intermittently fails requests the native relay fetches fine every time
+      // (see the diagnostic probe below). A deeper, slower retry budget rides out those transient failures
+      // instead of surfacing a hard error after a couple of seconds.
+      const retryParameters = { maxAttempts: 6, baseDelay: 1000, backoffFactor: 2, fuzzFactor: 0.5, timeout: 20_000 }
+      player.configure({ manifest: { retryParameters }, streaming: { retryParameters }, drm: { retryParameters } })
       await player.attach(v)
       if (g !== this.gen) { try { await player.destroy() } catch { /* ignore */ } return }
       // Jio's licenser 403s any request carrying a browser Origin header, which no web client can remove. On
@@ -282,18 +312,45 @@ export class Engine {
       player.addEventListener('error', (e: any) => {
         if (g === this.gen) this.logError('shaka ' + describeShakaError(e && e.detail))
       })
+      // Multi-audio DASH channels (Jio's now-default path for several channels that used to be legacy AES-HLS)
+      // never had their audio-language picker wired up -- audios()/setAudio() only ever looked at this.hls, so the
+      // menu always came back empty here, silently stuck on whatever track the manifest happened to list first.
+      player.addEventListener('trackschanged', () => {
+        if (g === this.gen) { this.applyAudio(); if (this.onTracks) this.onTracks() }
+      })
       // Diagnostic only: when playback silently never starts, neither a Shaka 'error' nor our own StallWatchdog
       // has fired on a real device yet despite the UI staying stuck on "Loading..." -- these trace exactly which
       // lifecycle stage Shaka itself thinks it's reached, without guessing from the outside.
+      // Confirmed live on a Tizen 9 set (app_logs, 2026-12-26): 'downloadfailed' -- meaning Shaka's own
+      // retryParameters above already exhausted every attempt for that request -- can repeat indefinitely for
+      // every newly-available live segment without ever reaching 'loaded'/'streaming' again, and without ever
+      // firing a Shaka 'error' or tripping StallWatchdog (currentTime keeps making just enough tiny progress to
+      // reset its freeze counter). The user is left on "Loading..." forever. 3 of these in a row with no
+      // successful load in between is treated the same as a hard error, handing it to the player's existing
+      // retry-then-show-error-card path instead of retrying forever.
+      let downloadFailStreak = 0
       for (const evt of ['loading', 'loaded', 'streaming', 'buffering', 'stalldetected', 'downloadfailed']) {
         player.addEventListener(evt, (e: any) => {
           if (g !== this.gen) return
+          if (evt === 'loaded' || evt === 'streaming') downloadFailStreak = 0
           let detail = ''
           try { detail = JSON.stringify(e && e.detail) || '' } catch { detail = 'unserializable' }
           remoteLog('player', 'shaka_' + evt, ch.name + ': ' + detail.slice(0, 200))
+          if (evt === 'downloadfailed' && ++downloadFailStreak >= 3) this.logError('shaka: giving up after repeated segment download failures')
         })
       }
-      await player.load(r.play.url)
+      try {
+        await player.load(r.play.url)
+      } catch (e) {
+        // Last resort, after Shaka's own retries (manifest.retryParameters above) are already exhausted: the
+        // diagnostic probe elsewhere in this file has repeatedly shown the native relay fetching this exact
+        // manifest fine when the browser's own XHR can't, so give it one shot through the relay too before
+        // giving up. Segments stay on the browser path (toRelayFetchUrl can't carry them -- see shaka.ts), so
+        // this only helps when it's the manifest fetch itself, not segment delivery, that's failing.
+        if (!Platform.canRelay) throw e
+        remoteLog('player', 'manifest_relay_fallback', ch.name + ': direct load failed (' + String((e as Error) && (e as Error).message || e) + '), retrying via relay')
+        await player.load(toRelayFetchUrl(r.play.url))
+      }
       // Unlike dash.js's initialize(video, url, autoPlay), Shaka's load() never starts playback itself -- it only
       // gets the video element ready. Every other path here (hls.js, the plain <video> free-channel path) already
       // calls play() explicitly; this one needs the same, or it sits ready-but-paused forever with no error and
@@ -313,7 +370,7 @@ export class Engine {
     if (this.shaka) { this.shaka.destroy().catch(() => {}); this.shaka = null }
     this.stopping = true
     const v = this.video
-    v.pause(); v.removeAttribute('src'); try { v.load() } catch { /* ignore */ }
+    v.pause(); v.removeAttribute('src'); v.innerHTML = ''; try { v.load() } catch { /* ignore */ }
     this.stopping = false
   }
 
@@ -351,15 +408,21 @@ export class Engine {
 
   // ---- audio
   audios(): AudioOpt[] {
+    if (this.shaka) {
+      return this.shaka.getAudioTracks().map((t, i) => ({ index: i, name: langName(t.language) || t.label || 'Track ' + (i + 1), key: t.language || t.label || '', selected: t.active }))
+    }
     if (!this.hls) return []
     const sel = this.hls.audioTrack
     return this.hls.audioTracks.map((t: any, i: number) => ({ index: i, name: langName(t.lang) || t.name || 'Track ' + (i + 1), key: t.lang || t.name || '', selected: i === sel }))
   }
-  setAudio(i: number) { if (this.hls) this.hls.audioTrack = i }
+  setAudio(i: number) {
+    if (this.shaka) { const t = this.shaka.getAudioTracks()[i]; if (t) this.shaka.selectAudioTrack(t); return }
+    if (this.hls) this.hls.audioTrack = i
+  }
 
   /** Re-selects the audio language the user last chose on this channel; with no choice, prefers the channel's own language, then the chosen ones. */
   private applyAudio() {
-    const ch = this.ch; if (!ch || !this.hls || this.audioApplied === ch.id) return
+    const ch = this.ch; if (!ch || (!this.hls && !this.shaka) || this.audioApplied === ch.id) return
     const opts = this.audios(); if (!opts.length) return
     this.audioApplied = ch.id
     const saved = Store.audioPref(ch.id)
