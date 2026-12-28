@@ -33,6 +33,7 @@ class SettingsActivity : Activity() {
     private var signOutState = ""
     private var signingOut = false
     private var debugModeWas = false
+    private var homeRowWas = false
 
     /** Logs this TV out on Jio's side first (so it stops counting against the device limit), then clears the local sign-in. */
     private fun signOut() {
@@ -65,7 +66,7 @@ class SettingsActivity : Activity() {
         super.onCreate(b)
         Store.init(this)
         if (!Store.hasAccess) { startActivity(Intent(this, SplashActivity::class.java)); finish(); return }
-        debugModeWas = Store.debugMode
+        debugModeWas = Store.debugMode; homeRowWas = Store.homeRow
         val checked = { Store.prefs.getLong("okAt", 0).let { if (it == 0L) "never" else SimpleDateFormat("d MMM, h:mm a", Locale.getDefault()).format(it) } }
         val info = packageManager.getPackageInfo(packageName, 0)
         val jio = Store.loggedIn
@@ -77,6 +78,11 @@ class SettingsActivity : Activity() {
                 Row("Languages", "Only channels in these languages are listed", langSummary(), 1) { startActivity(Intent(this, LanguageActivity::class.java)) },
                 Row("Home categories", "Choose which rows Home shows first", Store.genres.let { g -> if (g.isEmpty()) "Default order" else g.take(2).joinToString(", ") { GENRES.getValue(it) } + if (g.size > 2) " +${g.size - 2}" else "" }, 1) { startActivity(Intent(this, LanguageActivity::class.java).putExtra("categories", true)) },
                 Row("Custom Playlist M3U", "Paste your own M3U link; it shows under My Playlist", customPlaylistName(), 1) { startActivity(Intent(this, PlaylistActivity::class.java)) },
+                if (HomeScreenRow.supported(this)) Row("Favourites on the TV home screen", "Adds a row that opens them directly. Android TV only: Google TV doesn’t show app rows", "", 1, toggle = Store.homeRow, togglePrev = homeRowWas) {
+                    homeRowWas = Store.homeRow; Store.homeRow = !Store.homeRow
+                    if (Store.homeRow) Catalog.publishFavs() else HomeScreenRow.clear()
+                    render()
+                } else null,
                 Row("Clear favourites", "Remove every saved channel", "${Catalog.favCount()} saved", 1) { Catalog.clearFavs(); render() },
                 Row("Reset order", "Put the tabs and categories back in their usual order", "", 1) { Order.resetAll(); render() },
                 Row("Clear recently watched", "Resets Home and the remembered audio language of each channel", "", 1) { Catalog.clearRecents(); Store.clearAudioPrefs(); render() }) },

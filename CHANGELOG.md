@@ -2,6 +2,11 @@
 
 All notable changes to Vistaar. Versions are the app's `versionName`; dates are when the build was made.
 
+## [Unreleased]
+
+### Added
+- **Favourites on the TV home screen** (Android TV): Settings, Library can add a "Vistaar favourites" row to the TV's own home screen; each card opens its channel directly. Off by default. Google TV's launcher doesn't show app rows, so it has no effect there.
+
 ## [0.5.2] - 2026-12-26 (Android 0.5.2, build 6) / webOS 0.5.2 / Tizen 0.5.2
 
 ### Added
