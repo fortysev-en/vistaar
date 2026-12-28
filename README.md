@@ -92,6 +92,7 @@ Apps2Samsung is a separate project, not made or checked by Vistaar. Jio's encryp
 - **Home made for you**: recently watched, favourites, then rows for the categories you pick.
 - **Programme guide** as a time grid, for Jio channels, with catch-up: open a past programme and watch it from the start.
 - **Favourites** as large logo cards that you can reorder and rename, plus **Search** and an **HD** tab.
+- **Favourites on the TV home screen** (Android TV only, Settings, Library): a row on the TV's own home screen that opens each channel directly. Google TV doesn't show app rows.
 - **Your layout**: hold OK to rearrange the top tabs and categories, and choose the tab the app opens on (Settings, Startup).
 - **Player** with a guide overlay, quality, audio track and aspect controls.
 - **Phone remote** (Android TV only): use your phone as the remote and keyboard on the same Wi-Fi.

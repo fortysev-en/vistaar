@@ -377,6 +377,8 @@ object Store {
     var startTab: String
         get() = s("startTab").ifEmpty { "Home" }
         set(v) { sp.edit().putString("startTab", v).apply() }
+    /** Favourites also shown on the TV's own home screen (see [HomeScreenRow]). */
+    var homeRow: Boolean get() = sp.getBoolean("homeRow", false); set(v) { sp.edit().putBoolean("homeRow", v).apply() }
     /** Favourite categories (Jio genre ids), most wanted first: Home lists its rows in this order. */
     val genres: List<Int> get() = s("genres").split(",").mapNotNull { it.toIntOrNull() }.filter { it in GENRES }
     fun setGenres(l: Collection<Int>) { sp.edit().putString("genres", l.joinToString(",")).apply() }

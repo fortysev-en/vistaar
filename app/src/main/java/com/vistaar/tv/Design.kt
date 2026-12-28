@@ -154,20 +154,23 @@ object Images {
     }
     private val main = Handler(Looper.getMainLooper())
 
+    /** Downloads (or reads from the disk cache) and decodes one image; null if that fails. Blocking. */
+    internal fun fetch(url: String): Bitmap? = try {
+        http.newCall(Request.Builder().url(url).build()).execute().use { r ->
+            val bytes = r.body?.bytes() ?: return@use null
+            val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, o)
+            o.inSampleSize = (o.outWidth / 400).coerceAtLeast(1); o.inJustDecodeBounds = false
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, o)
+        }
+    } catch (e: Exception) { null }
+
     fun load(view: ImageView, url: String?, done: (Boolean) -> Unit = {}) {
         view.setTag(R.id.img_url, url); view.setImageDrawable(null) // not view.tag: callers look views up by tag
         if (url.isNullOrEmpty()) return done(false)
         cache.get(url)?.let { view.setImageBitmap(it); return done(true) }
         pool.execute {
-            val bmp = try {
-                http.newCall(Request.Builder().url(url).build()).execute().use { r ->
-                    val bytes = r.body?.bytes() ?: return@use null
-                    val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, o)
-                    o.inSampleSize = (o.outWidth / 400).coerceAtLeast(1); o.inJustDecodeBounds = false
-                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, o)
-                }
-            } catch (e: Exception) { null }
+            val bmp = fetch(url)
             if (bmp != null) cache.put(url, bmp)
             main.post { if (view.getTag(R.id.img_url) == url) { if (bmp != null) view.setImageBitmap(bmp); done(bmp != null) } }
         }

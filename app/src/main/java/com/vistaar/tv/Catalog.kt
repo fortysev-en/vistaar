@@ -57,7 +57,7 @@ object Catalog {
 
     private val favs = LinkedHashSet<Long>()
     private var pending = false
-    private val fire = Runnable { pending = false; onChange?.invoke(); listeners.forEach { it() } }
+    private val fire = Runnable { pending = false; onChange?.invoke(); listeners.toList().forEach { it() }; publishFavs() }
     /** Throttled, not debounced: during a scan results arrive constantly, and a debounce would never fire until the scan ended. */
     private var twinFor = -1
     private val twinIdx = HashMap<String, Long>()
@@ -105,6 +105,16 @@ object Catalog {
         return Order.arrange(all, favOrder()) { it.id.toString() }
     }
 
+    private val publish = Runnable {
+        // While a list is still loading (or failed to), favourites() is short: don't take cards off the home screen for that.
+        if (Free.loading || Custom.loading || scanning) return@Runnable
+        val f = favourites()
+        if (f.isEmpty() && favs.isNotEmpty() && (error ?: Free.error ?: Custom.error) != null) return@Runnable
+        HomeScreenRow.sync(f)
+    }
+    /** Passes the favourites on to the TV's home screen shortly after they change (see [HomeScreenRow]). */
+    fun publishFavs() { main.removeCallbacks(publish); if (Store.homeRow) main.postDelayed(publish, 1000) }
+
     /** Drops favourites whose channel came from Free TV or My Playlist once that source has fully reloaded and no
      * longer has them (the admin emptied Free TV, or the playlist was removed/switched) -- a stale favourite shouldn't
      * outlive its own playlist. Jio favourites (positive ids) are never pruned here: [playableChannels] can be
@@ -132,6 +142,7 @@ object Catalog {
     fun saveFavOrder(ids: List<Long>) {
         val shown = ids.map { it.toString() }
         Store.prefs.edit().putString("favOrder", (shown + favOrder().filter { it !in shown }).joinToString(",")).apply()
+        publishFavs()
     }
 
     private var namesRaw: String? = null; private var namesParsed = org.json.JSONObject()
@@ -147,6 +158,7 @@ object Catalog {
         val n = names(); val t = name.trim()
         if (t.isEmpty() || t == ch.name) n.remove(ch.id.toString()) else n.put(ch.id.toString(), t)
         Store.prefs.edit().putString("favNames", n.toString()).apply()
+        publishFavs()
     }
     fun freeChannels() = Free.shown
     fun customChannels() = Custom.shown
@@ -189,6 +201,7 @@ object Catalog {
 
     fun clearFavs() {
         favs.clear(); Store.prefs.edit().remove("favs").remove("favNames").remove("favOrder").apply()
+        publishFavs()
     }
 
     fun reset() {
