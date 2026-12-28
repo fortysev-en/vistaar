@@ -5,7 +5,6 @@
   "description": "Vistaar for LG webOS (and later Tizen): platform-neutral web core",
   "scripts": {
     "build": "node build.mjs",
-    "build:probe": "node build-probe.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },
