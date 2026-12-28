@@ -12,3 +12,7 @@ captures/
 # OS junk
 .DS_Store
 Thumbs.db
+
+# Local design tooling and Supabase CLI cache
+.impeccable/
+supabase/.temp/
